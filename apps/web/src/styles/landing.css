@@ -116,6 +116,8 @@ em.s{font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:-
 .tagrow .av svg{width:20px;height:20px}
 .copy-a .sub{font-size:15px;color:var(--ink-2);max-width:480px;line-height:1.65;margin-bottom:24px}
 .cta-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.btn-stack{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.btn-stack .btn{justify-content:space-between}
 .hero-btn-primary{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;background:#8cff61;color:#0A0A0A;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;border:1px solid #8cff61;box-shadow:0 0 20px -4px rgba(140,255,97,.45);transition:background .2s,border-color .2s,box-shadow .2s,transform .2s;white-space:nowrap;cursor:pointer}
 .hero-btn-primary:hover{background:#76e84d;border-color:#76e84d;transform:translateY(-1px)}
 .hero-btn-ghost{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;background:rgba(10,10,10,.7);color:#F2EFEA;font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;border:1px solid rgba(255,255,255,.2);transition:background .2s,border-color .2s,color .2s,box-shadow .2s,transform .2s;white-space:nowrap;cursor:pointer}

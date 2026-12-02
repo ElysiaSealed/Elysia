@@ -2,7 +2,7 @@
 import type { MarketResponse, RugRadarResponse } from '@elysia/api-client'
 import { fmtAge } from '@/lib/format'
 import { chartGeometry } from '@/lib/market-chart'
-import { X_URL } from '@/lib/site'
+import { TELEGRAM_URL, X_URL } from '@/lib/site'
 
 const RADAR_ROWS = 3
 
@@ -211,14 +211,24 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
             </p>
           </div>
           {" "}
-          <a href={X_URL} target="_blank" rel="noopener" className="btn btn-light magnet">
-            {"Follow on X "}
-            <span className="ar ar-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <use href="#nx-x" />
-              </svg>
-            </span>
-          </a>
+          <div className="btn-stack">
+            <a href={X_URL} target="_blank" rel="noopener" className="btn btn-light magnet">
+              {"Follow on X "}
+              <span className="ar ar-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <use href="#nx-x" />
+                </svg>
+              </span>
+            </a>
+            <a href={TELEGRAM_URL} target="_blank" rel="noopener" className="btn btn-light magnet">
+              {"Follow on Telegram "}
+              <span className="ar ar-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <use href="#nx-tg" />
+                </svg>
+              </span>
+            </a>
+          </div>
         </article>
       </div>
     </section>
