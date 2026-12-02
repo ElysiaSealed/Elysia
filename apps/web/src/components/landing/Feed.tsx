@@ -203,11 +203,11 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
         <article className="card full">
           <div>
             <h3>
-              Calls go public on X after a person approves them.
+              Calls go public on Telegram after a person approves them.
             </h3>
             {" "}
             <p>
-              Replies on X are manual. The web holds the proof: hashes, transactions and the full record.
+              Replies are manual. The web holds the proof: hashes, transactions and the full record.
             </p>
           </div>
           {" "}

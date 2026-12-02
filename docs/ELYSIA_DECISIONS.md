@@ -247,3 +247,11 @@ Catatan ini mencatat pekerjaan nyata dan tidak mengubah status keputusan FINAL a
 **2026-11-28 — Topik pulse tidak diulang dan penerbit berhenti saat akun X ditolak (arah: developer; angka 24 jam masih PENDING).**
 - Topik pulse (token Pons dan Stock Token) tidak dibahas lagi selama 24 jam, termasuk topik yang postnya `rejected`. Pengecualian "urgent" 25 menit dihapus. Menggantikan jendela 6 jam dan 2 jam.
 - Jawaban X `401`, atau `403` berisi `temporarily locked`, menghentikan penerbit live sampai worker di-restart. Post yang gagal tetap `rejected` dan tidak diulang; post lain tetap menunggu dan tetap kena aturan kedaluwarsa.
+
+**2026-12-02 — Handle X diganti lagi karena akun sebelumnya di-suspend (keputusan developer).**
+- Handle X publik sekarang `SealedByElysia`, menggantikan `TheElysiaSealed` (akun di-suspend). Organisasi GitHub dan username bot Telegram tidak berubah. `NEXT_PUBLIC_X_HANDLE` di env Vercel perlu diperbarui manual bila sudah diset; kredensial X API untuk akun baru diisi developer.
+
+**2026-12-02 — Posting otomatis ke X dimatikan; hanya Telegram publik dan alert Pro (arah: developer; [di luar brief]: nama env `X_POST_ENABLED`, status PENDING).**
+- Akun X sebelumnya di-suspend karena auto-post. Env baru `X_POST_ENABLED` (default `false`): mode `live` mengirim post disetujui hanya ke kanal Telegram publik (`TELEGRAM_CHAT_ID`); X API tidak dipanggil, kredensial X tidak diperlukan, dan tidak ada biaya `x_api` dicatat. `true` mengaktifkan X lagi.
+- Tanpa kanal Telegram publik, post live tetap menunggu di antrian (tidak hilang). Alert Pro (`TELEGRAM_PRO_CHAT_ID`) tidak berubah, tetap 15 menit lebih awal.
+- Handle X tetap ditampilkan di web; balasan dan posting di X dilakukan manual. Teks web "goes public on X" diganti Telegram.

@@ -15,7 +15,7 @@ export default async function ProPage() {
       label={`ELYSIA Pro · ${priceLabel(pro)} ${unitLabel(pro)}`}
       title="ELYSIA Pro"
       dim="gets you there first."
-      intro="Alerts arrive the moment ELYSIA approves a post, 15 minutes before it goes public on X. Paid in USDG from your wallet. The public feed and Ask stay free."
+      intro="Alerts arrive the moment ELYSIA approves a post, 15 minutes before it goes public on Telegram. Paid in USDG from your wallet. The public feed and Ask stay free."
     >
       <ProPanel apiUrl={process.env.NEXT_PUBLIC_API_URL} />
       <p className="pg-note" style={{ marginTop: 22 }}>

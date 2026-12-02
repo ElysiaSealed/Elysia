@@ -2,7 +2,7 @@
 
 **An AI analyst on Robinhood Chain.** ELYSIA reads Pons V2 launches and Stock Tokens, commits every prediction on-chain before it is published, and gives anyone the proof to verify it.
 
-X: [@TheElysiaSealed](https://x.com/TheElysiaSealed)
+X: [@SealedByElysia](https://x.com/SealedByElysia)
 
 > Not affiliated with Robinhood.
 
@@ -13,7 +13,7 @@ ELYSIA is an independent project. It grew from an existing codebase but is a sep
 Branch `main` targets **Robinhood Chain mainnet (chain ID 4663)**.
 
 - `ElysiaLedger` is deployed on mainnet: `0x89D5E9A903af6dA38977BaD6954E0Bd380429B53` ([explorer](https://robinhoodchain.blockscout.com/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53)). Addresses live in [packages/contracts-abi/addresses/mainnet.json](packages/contracts-abi/addresses/mainnet.json).
-- Live mode is being enabled. The automated X account is `@TheElysiaSealed`.
+- Live mode is being enabled. Automated posts go to the public Telegram channel and Pro alerts; the X account `@SealedByElysia` is used manually (`X_POST_ENABLED=false`).
 - Paid features are on (`PAID_FEATURES_ENABLED=true`, gate R4 passed). The Signals API is coming soon.
 - The `$ELYS` token contract and the burn contract address are not set yet.
 

@@ -32,6 +32,8 @@ const env = z
     ELYSIA_LEDGER_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
     AGENT_PRIVATE_KEY: optionalPrivateKey,
     X_POST_MODE: z.enum(['dry', 'live']).default('dry'),
+    /** false (default) = live posts go to the public Telegram channel only and X is never called. true = also post to X (needs X credentials). */
+    X_POST_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
     /** X credentials (OAuth 1.0a, the ELYSIA X account). Set by the owner in the host dashboard and never logged. All are required when X_POST_MODE=live. */
     X_API_KEY: z.string().optional(),
     X_API_SECRET: z.string().optional(),
@@ -98,10 +100,10 @@ configurePostGap(env.POST_INTERVAL_MINUTES * 60_000)
 const xCreds = env.X_API_KEY && env.X_API_SECRET && env.X_ACCESS_TOKEN && env.X_ACCESS_SECRET
   ? { apiKey: env.X_API_KEY, apiSecret: env.X_API_SECRET, accessToken: env.X_ACCESS_TOKEN, accessSecret: env.X_ACCESS_SECRET }
   : null
-if (env.X_POST_MODE === 'live' && !xCreds) throw new Error('X_POST_MODE=live butuh X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET')
-const publish = env.X_POST_MODE === 'live' && xCreds
+if (env.X_POST_MODE === 'live' && env.X_POST_ENABLED && !xCreds) throw new Error('X_POST_MODE=live butuh X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET')
+const publish = env.X_POST_MODE === 'live'
   ? {
-      x: createXClient(xCreds),
+      ...(env.X_POST_ENABLED && xCreds ? { x: createXClient(xCreds) } : {}),
       liveCap: env.X_LIVE_POST_CAP === 'unlimited' ? Number.POSITIVE_INFINITY : env.X_LIVE_POST_CAP,
       minGapMs: env.POST_INTERVAL_MINUTES * 60_000,
       maxAgeMs: env.POST_MAX_AGE_HOURS * 3_600_000,

@@ -66,6 +66,22 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     expect((await statusOf(id)).status).toBe('approved')
   })
 
+  it('Telegram-only (X disabled): post goes to the public channel, X is never called, no x_api cost', async () => {
+    const id = await seed('pulse', 'halo')
+    const mirrored: string[] = []
+    const backup = { send: async (t: string) => void mirrored.push(t) }
+    expect(await publishDue({ db, backup, publish: { liveCap: 5, minGapMs: 30 * MIN } }, T0)).toEqual([id])
+    expect(mirrored).toEqual(['halo'])
+    expect((await statusOf(id)).status).toBe('posted')
+    expect(await db.select().from(costLog)).toHaveLength(0)
+  })
+
+  it('Telegram-only without a channel: post stays queued instead of being lost', async () => {
+    const id = await seed('pulse', 'halo')
+    expect(await publishDue({ db, publish: { liveCap: 5, minGapMs: 30 * MIN } }, T0)).toEqual([])
+    expect((await statusOf(id)).status).toBe('approved')
+  })
+
   it('batas jumlah post: berhenti setelah batas tercapai, sisanya tetap menunggu', async () => {
     const { x, sent } = fakeX()
     const [a, b, c] = [await seed('daily_summary', 'satu'), await seed('daily_summary', 'dua'), await seed('daily_summary', 'tiga')]

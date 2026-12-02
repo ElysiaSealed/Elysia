@@ -29,7 +29,8 @@ export interface CycleDeps {
 export type PublishDeps = Pick<CycleDeps, 'db' | 'backup' | 'publish'>
 
 export interface PublishPolicy {
-  x: XClient
+  /** X client. Absent = Telegram-only publishing (X_POST_ENABLED=false): posts go to the public Telegram channel and nothing calls X. */
+  x?: XClient
   /** Batas jumlah post live sepanjang masa di database ini; 0 = tidak ada post live. Setelah tercapai, penerbit berhenti sendiri. */
   liveCap: number
   /** Jeda minimum antar post live (ms), mis. 30 menit. */
@@ -184,6 +185,7 @@ export async function publishDue(deps: PublishDeps, now = new Date()): Promise<n
         continue
       }
       if (policy.halted) continue
+      if (!policy.x && !deps.backup) continue // Telegram-only and no channel configured: keep the post queued instead of dropping it
       if (policy.kinds && policy.kinds.length > 0 && !policy.kinds.includes(post.kind)) continue
       const livePosted = await deps.db.select({ n: count() }).from(postQueue).where(and(eq(postQueue.mode, 'live'), eq(postQueue.status, 'posted')))
       if (Number(livePosted[0]?.n ?? 0) >= policy.liveCap) break // batas tercapai: penerbit berhenti sampai batas dinaikkan
@@ -202,10 +204,15 @@ export async function publishDue(deps: PublishDeps, now = new Date()): Promise<n
         .returning({ id: postQueue.id })
       if (claimed.length === 0) continue
       try {
-        const sent = await policy.x.post(post.content, post.replyTo ? { replyTo: post.replyTo } : {})
-        await deps.db.update(postQueue).set({ externalId: sent.id }).where(eq(postQueue.id, post.id))
-        await deps.db.insert(costLog).values({ category: 'x_api', ref: 'post', usdMicros: X_POST_COST_USD_MICROS })
-        console.log(`[x:live] post #${post.id} (${post.kind}) terbit: ${sent.id}`)
+        if (policy.x) {
+          const sent = await policy.x.post(post.content, post.replyTo ? { replyTo: post.replyTo } : {})
+          await deps.db.update(postQueue).set({ externalId: sent.id }).where(eq(postQueue.id, post.id))
+          await deps.db.insert(costLog).values({ category: 'x_api', ref: 'post', usdMicros: X_POST_COST_USD_MICROS })
+          console.log(`[x:live] post #${post.id} (${post.kind}) terbit: ${sent.id}`)
+        } else {
+          await deps.db.update(postQueue).set({ externalId: `tg-${post.id}` }).where(eq(postQueue.id, post.id))
+          console.log(`[telegram:live] post #${post.id} (${post.kind}) sent to the public channel only (X disabled)`)
+        }
       } catch (err) {
         const retryable = err instanceof XApiError && err.retryable
         // Sementara: kembalikan ke antrian dan coba lagi siklus berikutnya. Permanen: tolak supaya tidak diulang terus.
