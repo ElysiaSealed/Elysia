@@ -334,25 +334,25 @@ export function How() {
             </h3>
             {" "}
             <p>
-              A person approves each post, then it goes out on X. Posting stays in dry mode until the owner allows it, and replies are manual.
+              A person approves each post, then it goes out on the public Telegram channel. Pro alerts arrive 15 minutes earlier, and replies are manual.
             </p>
             {" "}
             <div className="chips">
               <span>
-                X API
+                Telegram channel
               </span>
               <span>
                 Manual replies
               </span>
               <span>
-                Telegram
+                Pro alerts
               </span>
             </div>
           </div>
           {" "}
           <div className="tile">
             <span className="tl">
-              X API
+              TELEGRAM
             </span>
             <svg viewBox="0 0 300 150" fill="none" aria-hidden="true">
               <rect x="30" y="30" width="176" height="80" rx="14" fill="#141414" stroke="#3A3A3A" />
@@ -369,7 +369,7 @@ export function How() {
               <g transform="translate(220 30)">
                 <rect width="62" height="22" rx="11" fill="#111" stroke="#333" />
                 <text x="31" y="14.5" textAnchor="middle" fontFamily="Geist Mono, monospace" fontSize="7.5" fill="#A7A29C">
-                  DRY MODE
+                  LIVE
                 </text>
               </g>
               <rect x="188" y="96" width="94" height="40" rx="10" fill="#0B1A07" stroke="#8CFF61" strokeOpacity=".6" />
@@ -442,7 +442,7 @@ export function How() {
         <b>
           At the start:
         </b>
-        {" a person approves every post before it goes out. Replies on X are manual, never automatic."}
+        {" a person approves every post before it goes out. Replies are manual, never automatic."}
       </div>
     </section>
   )

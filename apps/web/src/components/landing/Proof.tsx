@@ -2,7 +2,7 @@
 import { X_URL } from '@/lib/site'
 import type { NxData } from '@/lib/nx-data'
 
-const STEPS = ['Committed', 'Posted on X', 'Revealed', 'Scored'] as const
+const STEPS = ['Committed', 'Posted', 'Revealed', 'Scored'] as const
 /** Langkah yang sudah selesai (done) dan yang sedang berjalan (now) menurut status commit. */
 function stepClass(i: number, status: 'committed' | 'posted' | 'revealed' | undefined): string {
   if (!status) return i < 2 ? 'done' : i === 2 ? 'now' : '' // contoh desain

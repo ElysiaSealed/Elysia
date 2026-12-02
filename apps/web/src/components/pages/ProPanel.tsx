@@ -211,7 +211,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
           </div>
         </div>
         <ul className="pg-steps">
-          <li>Alerts arrive the moment ELYSIA approves a post, 15 minutes before it goes public on X.</li>
+          <li>Alerts arrive the moment ELYSIA approves a post, 15 minutes before it goes public on Telegram.</li>
           <li>Get them live on this page and in a private chat with the ELYSIA bot on Telegram.</li>
           <li>Paying more than one period adds more days. There is no auto-renewal: you pay again when you want to.</li>
         </ul>
@@ -309,7 +309,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
                       <li key={a.id}>
                         <span className="meta">
                           {a.kind.replace(/_/g, ' ')} · {utc(a.createdAt)}
-                          {a.publicAt ? ` · public on X ${utc(a.publicAt)}` : ''}
+                          {a.publicAt ? ` · public on Telegram ${utc(a.publicAt)}` : ''}
                         </span>
                         <span>{a.content}</span>
                       </li>

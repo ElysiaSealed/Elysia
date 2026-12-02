@@ -33,7 +33,7 @@ export function Hero() {
           <div className="copy-a" id="copyA">
             <ContractPill />
             <p className="sub">
-              ELYSIA is an AI agent on Robinhood Chain. It reads Pons V2 launches and Stock Tokens, commits each call on-chain, and only then publishes it on X.
+              ELYSIA is an AI agent on Robinhood Chain. It reads Pons V2 launches and Stock Tokens, commits each call on-chain, and only then publishes it on Telegram.
             </p>
 
             <div className="cta-row">
@@ -55,7 +55,7 @@ export function Hero() {
             <h2>
               {"The hash lands on-chain "}
               <span className="dim">
-                before the post lands on X.
+                before the post goes public.
               </span>
             </h2>
             <code>

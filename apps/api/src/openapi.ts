@@ -147,7 +147,7 @@ export function buildOpenApi() {
       '/alerts/stream': {
         get: {
           summary:
-            'Alert Pro real-time (Server-Sent Events). Alert terkirim saat post disetujui, 15 menit sebelum post publik di X. Event `alert` berisi JSON AlertEvent. Tanpa Last-Event-ID stream dimulai dari alert terbaru; dengan itu melanjutkan dari id tersebut. Butuh langganan aktif.',
+            'Alert Pro real-time (Server-Sent Events). Alert terkirim saat post disetujui, 15 menit sebelum post publik di Telegram. Event `alert` berisi JSON AlertEvent. Tanpa Last-Event-ID stream dimulai dari alert terbaru; dengan itu melanjutkan dari id tersebut. Butuh langganan aktif.',
           parameters: [
             { name: 'authorization', in: 'header', required: true, schema: { type: 'string' } },
             { name: 'last-event-id', in: 'header', required: false, schema: { type: 'integer', minimum: 0 } },

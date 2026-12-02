@@ -9,7 +9,7 @@ export async function Pricing() {
   const sponsored = findItem(pricing, 'sponsored')
   const note = (paid: boolean) => (paid && !pricing.paymentsOpen ? ' Not open yet.' : '')
   const plans = [
-    { href: '/pro', name: 'ELYSIA Pro', item: pro, text: `Alerts the moment a post is approved, 15 minutes before it goes public on X. Paid in USDG.${note(!pro.free)}`, hot: true },
+    { href: '/pro', name: 'ELYSIA Pro', item: pro, text: `Alerts the moment a post is approved, 15 minutes before it goes public on Telegram. Paid in USDG.${note(!pro.free)}`, hot: true },
     { href: '/ask', name: 'Ask ELYSIA', item: ask, text: 'A risk report for one contract or token address, from data ELYSIA has indexed.' },
     // No item: not on sale yet, so the card shows no price.
     { href: '/signals', name: 'Signals API', item: null, text: 'A JSON feed of public ELYSIA posts for bots, dashboards and communities.' },
