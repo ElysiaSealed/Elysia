@@ -1,77 +1,77 @@
-# ELYSIA — Rencana Smart Contract (`ElysiaLedger`, Robinhood Chain mainnet)
+# ELYSIA — Smart Contract Plan (`ElysiaLedger`, Robinhood Chain mainnet)
 
-Status: rencana akhir untuk `dev-rh` (2026-11-13). Kontrak sudah ada di `contracts/src/ElysiaLedger.sol` (25 test lulus) tetapi **belum di-deploy**. Target tunggal: Robinhood Chain mainnet, chain ID 4663. Tanpa BurnVault, splitter fee, token, atau chain lain di dalam kontrak ini. Kontrak token $ELYS adalah pekerjaan terpisah (Phase F).
+Status: final plan for `dev-rh` (2026-11-13). The contract already exists in `contracts/src/ElysiaLedger.sol` (25 tests pass) but is **not deployed**. Single target: Robinhood Chain mainnet, chain ID 4663. No BurnVault, fee splitter, token, or other chain inside this contract. The $ELYS token contract is separate work (Phase F).
 
-## 1. Kontrak saat ini
-| Aspek | Perilaku | Catatan |
+## 1. Current contract
+| Aspect | Behavior | Notes |
 |---|---|---|
-| Hash | `keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt))` | Vektor test bersama TS dan Solidity di `packages/shared/test-vectors/commit-reveal.json` |
-| Akses | `Ownable2Step`; satu `agent` untuk `commit` dan `reveal`; `renounceOwnership` dinonaktifkan; `setAgent`, `setFeed`, `setMinMoveBps` hanya owner | Owner = Deployer |
-| `commit(hash)` | Menyimpan hash, `committedAt`, snapshot `minMoveBps`; `hashUsed` mencegah duplikat | `onlyAgent` |
-| `reveal(...)` | Cek hash, arah, horizon, jatuh tempo; verifikasi ronde awal dan akhir lewat `getRoundData` | `onlyAgent` |
-| Skor | Return dalam bps dari harga ronde; menang bila arah benar dan ≥ `minMoveBps` (default 0 = arah saja) | Definisi "menang" masih PENDING |
-| Statistik | `commitCount`, `revealCount`, `winCount`, `sumReturnBps` | |
-| Event | `Committed`, `Revealed` (teks, ronde, harga), `AgentSet`, `FeedSet`, `MinMoveBpsSet` | |
+| Hash | `keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt))` | TS and Solidity share test vectors in `packages/shared/test-vectors/commit-reveal.json` |
+| Access | `Ownable2Step`; one `agent` for `commit` and `reveal`; `renounceOwnership` disabled; `setAgent`, `setFeed`, `setMinMoveBps` owner only | Owner = Deployer |
+| `commit(hash)` | Stores the hash, `committedAt`, a snapshot of `minMoveBps`; `hashUsed` prevents duplicates | `onlyAgent` |
+| `reveal(...)` | Checks hash, direction, horizon, maturity; verifies the start and end rounds through `getRoundData` | `onlyAgent` |
+| Score | Return in bps from the round prices; a win if the direction is right and ≥ `minMoveBps` (default 0 = direction only) | Definition of "win" still PENDING |
+| Statistics | `commitCount`, `revealCount`, `winCount`, `sumReturnBps` | |
+| Events | `Committed`, `Revealed` (text, rounds, prices), `AgentSet`, `FeedSet`, `MinMoveBpsSet` | |
 | Horizon | `MIN_HORIZON = 1 hours`, `MAX_HORIZON = 365 days` | |
-| Dana | Tidak menerima ETH, tanpa `receive` atau `payable`, tanpa jalur pembayaran | |
+| Funds | Does not accept ETH, no `receive` or `payable`, no payment path | |
 
-## 2. Peran
-| Wallet | Izin on-chain |
+## 2. Roles
+| Wallet | On-chain permission |
 |---|---|
 | Deployer | Deploy; owner: `setAgent`, `setFeed`, `setMinMoveBps` |
-| Agent | Hanya `commit` dan `reveal` |
-| Treasury | Tidak punya izin di kontrak; hanya menerima USDG di luar kontrak |
+| Agent | Only `commit` and `reveal` |
+| Treasury | No permission in the contract; only receives USDG outside the contract |
 
-Keeper tidak ada: feed adalah feed Chainlink langsung, tidak ada mock yang harus diisi. Penolakan alamat sama antar peran di konstruktor dan setter masih PENDING (rekomendasi desain).
+There is no Keeper: the feeds are direct Chainlink feeds, with no mock to fill. Rejecting the same address across roles in the constructor and setters is still PENDING (design recommendation).
 
-## 3. Oracle Chainlink: hal yang harus ditinjau sebelum deploy
-- Feed mainnet yang dipakai: `RHNVDA / USD` `0x379EC4f7C378F34a1B47E4F3cbeBCbAC3E8E9F15` dan `ETH / USD` `0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9` (8 desimal, diverifikasi baca-saja). Aset NVDA Stock Token `0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC` dan WETH `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73`; `setFeed(asset, feed)` memetakan aset ke feed.
-- `_verifyStart` dan `_verifyEnd` memakai `roundId ± 1`. Pada feed proxy Chainlink, id ronde berisi `phaseId` di bit atas, sehingga lompatan antar phase atau ronde yang tidak berurutan membuat verifikasi gagal atau salah. Wajib diuji terhadap feed asli (simulasi fork baca-saja) dan ditinjau.
-- Heartbeat dan deviasi feed menentukan kapan ronde setelah jatuh tempo muncul; reveal gagal bila belum ada ronde setelah `maturity`. Umur data feed teramati sekitar 12 menit (NVDA) dan 33 menit (ETH) saat diperiksa; heartbeat sebenarnya belum diketahui.
-- Feed Stock Token mengikuti jam pasar: perlu diputuskan bagaimana prediksi di luar jam pasar diperlakukan.
-- Nama feed NVDA adalah `RHNVDA / USD`, bukan `NVDA / USD`.
+## 3. Chainlink oracle: items to review before deployment
+- Mainnet feeds in use: `RHNVDA / USD` `0x379EC4f7C378F34a1B47E4F3cbeBCbAC3E8E9F15` and `ETH / USD` `0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9` (8 decimals, verified read-only). Assets NVDA Stock Token `0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC` and WETH `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73`; `setFeed(asset, feed)` maps an asset to a feed.
+- `_verifyStart` and `_verifyEnd` use `roundId ± 1`. On Chainlink proxy feeds, the round id holds the `phaseId` in the high bits, so jumps between phases or non-consecutive rounds make verification fail or be wrong. It must be tested against the real feeds (read-only fork simulation) and reviewed.
+- The feed heartbeat and deviation determine when a round after maturity appears; reveal fails if there is no round after `maturity` yet. Observed feed data age was about 12 minutes (NVDA) and 33 minutes (ETH) at check time; the actual heartbeat is unknown.
+- Stock Token feeds follow market hours: how to treat predictions outside market hours needs a decision.
+- The NVDA feed name is `RHNVDA / USD`, not `NVDA / USD`.
 
-## 3b. Hasil tinjauan (2026-11-13)
-Pemeriksaan baca-saja ke mainnet: kedua feed adalah proxy Chainlink; id ronde = `(phaseId << 64) | aggregatorRound` (phase 1, ronde sekitar 1911); jarak antar ronde teramati hingga sekitar 5500 detik (NVDA) dan 3200 detik (ETH); proxy mengekspos `phaseAggregators(uint16)`. Tinjauan `contract-reviewer` (read-only) dan tindak lanjutnya:
+## 3b. Review results (2026-11-13)
+Read-only checks against mainnet: both feeds are Chainlink proxies; round id = `(phaseId << 64) | aggregatorRound` (phase 1, round about 1911); observed gaps between rounds up to about 5500 seconds (NVDA) and 3200 seconds (ETH); the proxy exposes `phaseAggregators(uint16)`. `contract-reviewer` review (read-only) and follow-up:
 
-| # | Temuan | Status |
+| # | Finding | Status |
 |---|---|---|
-| 1 | Ronde akhir = ronde 1 phase baru tidak memeriksa ronde terakhir phase sebelumnya (agent bisa memilih harga akhir) | **Diperbaiki**: `_verifyPreviousPhase` lewat `phaseAggregators`, fail-closed; 4 test baru |
-| (1b) | Ronde awal = ronde terakhir sebuah phase tidak memeriksa ronde pertama phase berikutnya | **Diperbaiki**: pemeriksaan batas phase di `_verifyStart`; 2 test |
-| 7 | `setFeed` tanpa validasi | **Diperbaiki sebagian**: tolak aset nol, feed nol, dan feed tanpa kode (`InvalidFeed`). Pemeriksaan `decimals` dan `description` dilakukan di skrip konfigurasi, bukan di kontrak |
-| 11 | Skrip deploy tanpa guard chain | **Diperbaiki**: `require(block.chainid == 4663)` |
-| 2 | Reveal opsional tanpa batas waktu: prediksi kalah bisa tidak di-reveal sehingga win rate terlihat lebih baik | **Keputusan Head Dev**: batas waktu reveal dan penghitungan `expired` sebagai kalah, atau metrik resmi `winCount / commitCount` |
-| 3 | Owner EOA tunggal bisa mengganti feed dan agent, retroaktif untuk prediksi yang sudah di-commit | **Keputusan Head Dev**: feed satu kali tulis atau timelock, owner multisig, tolak alamat sama antar peran |
-| 4 | Tanpa batas umur harga awal dan keterlambatan harga akhir; event tidak memuat `updatedAt` | **Keputusan**: nilai batas (menunggu heartbeat dan jam pasar), tambah `updatedAt` ke event |
-| 5 | `try/catch` menelan semua revert sebagai "ronde tidak ada" | Dicatat; perlu uji fork baca-saja terhadap feed asli |
-| 6 | Panjang `text` tak terbatas | **Keputusan**: batas (usulan 1024 byte) |
-| 8 | Hash tanpa chain ID dan alamat kontrak | **Keputusan** sebelum deploy: tidak dapat diubah sesudahnya; mengubah skema berarti memperbarui kontrak, util TS, dan vektor |
-| 9 | Batas waktu inklusif, pembulatan return ke nol, `evm_version = cancun` belum diverifikasi di chain target | Dicatat; verifikasi opcode di fork sebelum deploy |
-| 10 | Tidak ada pause atau upgrade | Disengaja; audit eksternal sangat disarankan |
+| 1 | An end round = round 1 of a new phase did not check the last round of the previous phase (the agent could choose the end price) | **Fixed**: `_verifyPreviousPhase` through `phaseAggregators`, fail-closed; 4 new tests |
+| (1b) | A start round = last round of a phase did not check the first round of the next phase | **Fixed**: phase boundary check in `_verifyStart`; 2 tests |
+| 7 | `setFeed` without validation | **Partly fixed**: rejects zero asset, zero feed, and a feed without code (`InvalidFeed`). `decimals` and `description` checks happen in the configuration script, not in the contract |
+| 11 | Deploy script without a chain guard | **Fixed**: `require(block.chainid == 4663)` |
+| 2 | Reveal is optional with no deadline: a losing prediction could stay unrevealed so the win rate looks better | **Head Dev decision**: a reveal deadline with `expired` counted as a loss, or `winCount / commitCount` as the official metric |
+| 3 | A single EOA owner can replace feeds and the agent, retroactively for already committed predictions | **Head Dev decision**: write-once feed or timelock, multisig owner, reject the same address across roles |
+| 4 | No age limit on the start price or lateness limit on the end price; events do not include `updatedAt` | **Decision**: limit values (waiting on heartbeat and market hours), add `updatedAt` to events |
+| 5 | `try/catch` swallows every revert as "round does not exist" | Noted; needs a read-only fork test against the real feeds |
+| 6 | `text` length is unlimited | **Decision**: a limit (proposed 1024 bytes) |
+| 8 | Hash without chain ID and contract address | **Decision** before deployment: cannot be changed afterwards; changing the scheme means updating the contract, TS utilities, and vectors |
+| 9 | Inclusive time bounds, return rounding to zero, `evm_version = cancun` not verified on the target chain | Noted; verify opcodes on a fork before deployment |
+| 10 | No pause or upgrade | Intentional; an external audit is strongly recommended |
 
-Kontrak **belum siap deploy**: temuan 2, 3, 4, 6, dan 8 butuh keputusan dan kemungkinan perubahan kontrak. Perubahan itu tidak dapat diperbaiki setelah deploy mainnet.
+The contract is **not ready to deploy**: findings 2, 3, 4, 6, and 8 need decisions and possibly contract changes. Those changes cannot be made after a mainnet deployment.
 
-## 4. Keamanan dan desain
-- Reentrancy: tidak ada transfer nilai.
-- Satu agent; rotasi lewat owner. Owner EOA tunggal (Deployer) adalah titik terpusat: pertimbangkan multisig sebelum mainnet.
-- Batas panjang `text` pada `reveal` perlu ditetapkan untuk gas dan ukuran event.
-- Review wajib sebelum deploy: `forge test` penuh, fuzz tambahan untuk verifikasi ronde, agent `contract-reviewer`, dan review manusia. Audit eksternal sangat disarankan karena mainnet tidak dapat dibatalkan.
-- Tidak ada fee, treasury, atau burn di kontrak.
+## 4. Security and design
+- Reentrancy: no value transfer.
+- One agent; rotation through the owner. A single EOA owner (Deployer) is a central point: consider a multisig before mainnet.
+- A length limit for `text` in `reveal` needs to be set for gas and event size.
+- Mandatory review before deployment: full `forge test`, extra fuzzing for round verification, the `contract-reviewer` agent, and human review. An external audit is strongly recommended because mainnet cannot be undone.
+- No fee, treasury, or burn in the contract.
 
-## 5. Test
-Unit dan fuzz untuk commit, reveal, akses, duplikat hash, jatuh tempo, dan verifikasi ronde (`contracts/test/ElysiaLedger.t.sol`); test pengganti dengan `MockAggregator` hanya untuk menguji perilaku ronde. Tambahkan test dengan ronde bertipe phase Chainlink dan batas panjang teks. `forge snapshot` diperbarui; ABI diekspor lewat `scripts/export-abi.mjs`.
+## 5. Tests
+Unit and fuzz tests for commit, reveal, access, duplicate hash, maturity, and round verification (`contracts/test/ElysiaLedger.t.sol`); substitute tests with `MockAggregator` only to test round behavior. Add tests with Chainlink phase-style rounds and a text length limit. Update `forge snapshot`; export the ABI through `scripts/export-abi.mjs`.
 
-## 6. Deployment (rencana; belum dieksekusi)
-Prasyarat: wallet Deployer dan Agent diverifikasi (`pnpm check:wallets`, `cast chain-id` = 4663 lewat RPC resmi), saldo ETH cukup untuk gas, keystore bernama `elysia-deployer`, persetujuan R2 dan R3 di roadmap.
-Urutan: simulasi `forge script script/DeployElysiaLedger.s.sol` tanpa `--broadcast` → deploy oleh manusia (password keystore diketik manusia) → verifikasi di Blockscout → `setAgent` → `setFeed` untuk NVDA dan WETH → satu commit dan reveal dengan horizon terpendek → isi `ELYSIA_LEDGER_ADDRESS` dan catat alamat di `packages/contracts-abi/addresses/mainnet.json` (hanya alamat Elysia).
-Skrip `DeployElysiaLedger.s.sol` masih menyebut RPC testnet di komentarnya: perbarui sebelum dipakai.
+## 6. Deployment (plan; not executed)
+Prerequisites: Deployer and Agent wallets verified (`pnpm check:wallets`, `cast chain-id` = 4663 through the official RPC), enough ETH balance for gas, a keystore named `elysia-deployer`, approval of R2 and R3 in the roadmap.
+Order: `forge script script/DeployElysiaLedger.s.sol` simulation without `--broadcast` → deployment by a human (keystore password typed by a human) → verification on Blockscout → `setAgent` → `setFeed` for NVDA and WETH → one commit and reveal with the shortest horizon → set `ELYSIA_LEDGER_ADDRESS` and record the address in `packages/contracts-abi/addresses/mainnet.json` (Elysia addresses only).
+The `DeployElysiaLedger.s.sol` script still mentions the testnet RPC in its comment: update it before use.
 
-## 7. Kontrak token $ELYS dan burn
-Kontrak token baru dan rencana peluncuran adalah keputusan terpisah (Phase F, gate R6). Riwayat burn dibaca dari CA yang diberikan PM; tidak ada kontrak burn buatan ELYSIA.
+## 7. $ELYS token contract and burn
+The new token contract and launch plan are a separate decision (Phase F, gate R6). Burn history is read from the CA given by the PM; there is no ELYSIA-made burn contract.
 
-## 8. Keputusan yang diminta
-1. Definisi "menang" (`minMoveBps`).
-2. Penolakan alamat sama antar peran dan pemakaian multisig untuk owner.
-3. Perlakuan prediksi di luar jam pasar untuk Stock Token.
-4. Batas panjang `text`.
-5. Audit eksternal sebelum atau sesudah deploy.
+## 8. Decisions requested
+1. Definition of "win" (`minMoveBps`).
+2. Rejecting the same address across roles and using a multisig owner.
+3. Treatment of Stock Token predictions outside market hours.
+4. `text` length limit.
+5. External audit before or after deployment.

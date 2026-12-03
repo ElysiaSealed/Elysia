@@ -17,8 +17,6 @@ Branch `main` targets **Robinhood Chain mainnet (chain ID 4663)**.
 - Paid features are on (`PAID_FEATURES_ENABLED=true`, gate R4 passed). The Signals API is coming soon.
 - The `$ELYS` token contract and the burn contract address are not set yet.
 
-Phases and approval gates: [docs/ELYSIA_IMPLEMENTATION_ROADMAP.md](docs/ELYSIA_IMPLEMENTATION_ROADMAP.md).
-
 ## Product
 
 - **Free:** public feed, Prediction of the Day, Proof of Intelligence, Rug radar, Ask, Burn tracker.
@@ -50,7 +48,7 @@ packages/
   db/             Drizzle schema and migrations
   riskguard/      Content rules (code, not AI)
   shared/         Chain registry, scoring and commit-reveal helpers
-docs/         Decisions, roadmap, infrastructure and API fixtures
+docs/         Architecture, smart contract plan and API fixtures
 ```
 
 ## Getting started
@@ -81,9 +79,8 @@ Copy `.env.example` to `.env` and fill it locally. Never commit real values. Dat
 
 ## Documents
 
-- [docs/ELYSIA_IMPLEMENTATION_ROADMAP.md](docs/ELYSIA_IMPLEMENTATION_ROADMAP.md): phases and gates
-- [docs/ELYSIA_INFRASTRUCTURE_CHECKLIST.md](docs/ELYSIA_INFRASTRUCTURE_CHECKLIST.md): infrastructure
-- [docs/ELYSIA_DECISIONS.md](docs/ELYSIA_DECISIONS.md): decisions (FINAL and PENDING)
+- [docs/ELYSIA_ARCHITECTURE.md](docs/ELYSIA_ARCHITECTURE.md): architecture
+- [docs/ELYSIA_SMART_CONTRACT_PLAN.md](docs/ELYSIA_SMART_CONTRACT_PLAN.md): smart contract plan
 
 ## License
 
