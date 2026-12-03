@@ -160,8 +160,11 @@ export const predictions = pgTable(
     revealedDirection: integer('revealed_direction'), // 1 = up, 2 = down
     revealTxHash: text('reveal_tx_hash'),
     revealedAt: ts('revealed_at'),
-    startRoundId: amount('start_round_id'),
-    endRoundId: amount('end_round_id'),
+    startRoundId: amount('start_round_id'), // legacy (Chainlink ledger)
+    endRoundId: amount('end_round_id'), // legacy (Chainlink ledger)
+    // Candle open prices sent in the reveal, 8 decimals. The candle times follow from committedAt and the horizon.
+    startPrice: amount('start_price'),
+    endPrice: amount('end_price'),
     won: boolean('won'),
     returnBps: integer('return_bps'),
     // true = harga awal atau akhir terlalu basi (pasar tutup); direveal tetapi tidak dinilai menang/kalah.

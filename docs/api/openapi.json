@@ -50,6 +50,14 @@
                           "type": "integer",
                           "minimum": 0
                         },
+                        "committed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "expired": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
                         "winRate": {
                           "type": "number",
                           "minimum": 0,
@@ -65,6 +73,8 @@
                         "scored",
                         "wins",
                         "pending",
+                        "committed",
+                        "expired",
                         "winRate",
                         "avgReturnBps"
                       ],
@@ -882,7 +892,7 @@
     },
     "/pricing": {
       "get": {
-        "summary": "Public prices (USDG): Pro, Ask, Signals API and Sponsored report. Edited through env vars.",
+        "summary": "Public prices (USDC on Elysium, USDG on Robinhood Chain): Pro, Ask, Signals API and Sponsored report. Edited through env vars.",
         "responses": {
           "200": {
             "description": "Pricing overview",
@@ -902,7 +912,8 @@
                     "currency": {
                       "type": "string",
                       "enum": [
-                        "USDG"
+                        "USDG",
+                        "USDC"
                       ]
                     },
                     "paymentsOpen": {
@@ -1470,7 +1481,7 @@
     },
     "/pro/plan": {
       "get": {
-        "summary": "Elysia Pro: harga, lama periode, penerima USDG, dan chain. Mati sampai PAID_FEATURES_ENABLED=true.",
+        "summary": "Elysia Pro: price, period length, recipient, payment token and chain. Off until PAID_FEATURES_ENABLED=true.",
         "responses": {
           "200": {
             "description": "Rencana Pro",
@@ -1537,6 +1548,9 @@
                         "explorerUrl": {
                           "type": "string",
                           "format": "uri"
+                        },
+                        "nativeSymbol": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -1545,6 +1559,13 @@
                         "explorerUrl"
                       ],
                       "additionalProperties": false
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USDG",
+                        "USDC"
+                      ]
                     },
                     "telegramBot": {
                       "type": "string",
@@ -1587,7 +1608,7 @@
     },
     "/pro/subscribe": {
       "post": {
-        "summary": "Aktifkan atau perpanjang Elysia Pro dengan tx pembayaran USDG yang sudah terkonfirmasi. Pengirim tx harus sama dengan alamat sesi; membayar kelipatan harga memberi kelipatan periode.",
+        "summary": "Activate or extend Elysia Pro with a confirmed stablecoin payment tx. The tx sender must be the session address; paying a multiple of the price gives a multiple of the period.",
         "parameters": [
           {
             "name": "authorization",
@@ -1923,7 +1944,7 @@
     },
     "/alerts/stream": {
       "get": {
-        "summary": "Alert Pro real-time (Server-Sent Events). Alert terkirim saat post disetujui, 15 menit sebelum post publik di X. Event `alert` berisi JSON AlertEvent. Tanpa Last-Event-ID stream dimulai dari alert terbaru; dengan itu melanjutkan dari id tersebut. Butuh langganan aktif.",
+        "summary": "Alert Pro real-time (Server-Sent Events). Alert terkirim saat post disetujui, 15 menit sebelum post publik di Telegram. Event `alert` berisi JSON AlertEvent. Tanpa Last-Event-ID stream dimulai dari alert terbaru; dengan itu melanjutkan dari id tersebut. Butuh langganan aktif.",
         "parameters": [
           {
             "name": "authorization",
@@ -2043,7 +2064,7 @@
     },
     "/ask/plan": {
       "get": {
-        "summary": "Ask Elysia: harga, penerima USDG, token, dan chain pembayaran, agar web bisa membayar langsung dari wallet. Mati sampai PAID_FEATURES_ENABLED=true.",
+        "summary": "Ask Elysia: price, recipient, payment token and chain, so the web can pay straight from a wallet. Off until PAID_FEATURES_ENABLED=true.",
         "responses": {
           "200": {
             "description": "Rencana Ask Elysia",
@@ -2105,6 +2126,9 @@
                         "explorerUrl": {
                           "type": "string",
                           "format": "uri"
+                        },
+                        "nativeSymbol": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -2113,6 +2137,13 @@
                         "explorerUrl"
                       ],
                       "additionalProperties": false
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USDG",
+                        "USDC"
+                      ]
                     }
                   },
                   "required": [

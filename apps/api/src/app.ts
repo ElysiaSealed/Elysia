@@ -1,6 +1,6 @@
 import cors from '@fastify/cors'
 import { createHash } from 'node:crypto'
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, sql, lt } from 'drizzle-orm'
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { apiKeys, askCreditUses, askPayments, burns, ponsTokens, postQueue, predictions, priceSnapshots, proAlerts, whaleTransfers, type createDb } from '@elysia/db'
@@ -38,7 +38,7 @@ import {
 import { buildMe, createNonce, endSession, monthKey, sessionFrom, verifyLogin, type AuthConfig } from './auth'
 import { kolStats, rankEntries } from './leaderboard'
 import { buildMarket } from './market'
-import { CHAINS, chainSlug } from '@elysia/shared'
+import { CHAINS, REVEAL_WINDOW_SECONDS, chainSlug } from '@elysia/shared'
 import { buildPricingResponse, DEFAULT_PRICING, type PricingConfig } from './pricing'
 import { createTtlCache } from './cache'
 import { DEFAULT_ASK_LIMITS, createAskLimiter, type AskLimits } from './ask-limit'
@@ -99,8 +99,8 @@ type PredictionRow = Pick<
 >
 const DAY_MS = 86_400_000
 const RECENT_LIMIT = 10
-/** Kontrak Pons/Uniswap yang memegang suplai tetapi bukan holder sungguhan (dikecualikan dari peringkat holder). */
-const POOL_ADDRESSES = [CHAINS.mainnet.pons.hook, CHAINS.mainnet.pons.graduationExecutor, CHAINS.mainnet.pons.factory, CHAINS.mainnet.uniswapV4.poolManager]
+/** Launchpad and pool contracts hold supply but are not real holders, so holder rankings exclude them. */
+const POOL_ADDRESSES = [CHAINS.mainnet.pons.hook, CHAINS.mainnet.pons.graduationExecutor, CHAINS.mainnet.pons.factory, CHAINS.mainnet.uniswapV4.poolManager, CHAINS.elysium.uniswapV4.poolManager, ...CHAINS.elysium.launchpads.flatMap((l) => [l.hook, l.poolManager])]
 const RADAR_LIMIT = 50
 
 /** Hanya prediksi yang sudah ter-commit on-chain yang pernah terlihat publik; draft tidak. */
@@ -110,7 +110,8 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
   const app = Fastify({ logger: false, trustProxy: cfg.trustProxyHops && cfg.trustProxyHops > 0 ? cfg.trustProxyHops : false })
   const askLimiter = createAskLimiter(cfg.askRateLimit ?? DEFAULT_ASK_LIMITS, () => now().getTime())
   const now = () => (cfg.now ? cfg.now() : new Date())
-  const symbols = cfg.symbols ?? {}
+  // The Elysium ledger scores one asset, WHYPE, shown as HYPE.
+  const symbols: Record<string, string> = { [CHAINS.elysium.whype.toLowerCase()]: 'HYPE', ...cfg.symbols }
   // Cache windows follow how often the data really changes (base = PUBLIC_CACHE_SECONDS, default 120 s):
   //   publicCache x1  new launches (rug radar)
   //   slowCache   x2.5 scoreboard and Signals posts: change a few times a day
@@ -194,11 +195,15 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     slowCache.get('proof-data', async () => {
       // Void (harga basi) predictions are revealed but never scored: they stay out of scored, wins and the average return.
       const scoredCond = sql`${predictions.status} = 'revealed' and ${predictions.returnBps} is not null and ${predictions.revealedDirection} is not null and ${predictions.voided} is false`
+      // Past this end time the contract refuses a reveal.
+      const revealCutoff = new Date(now().getTime() - REVEAL_WINDOW_SECONDS * 1000)
       const [agg] = await cfg.db
         .select({
           scored: sql<string>`count(*) filter (where ${scoredCond})`,
           wins: sql<string>`count(*) filter (where ${scoredCond} and ${predictions.won} is true)`,
+          committed: sql<string>`count(*)`,
           open: sql<string>`count(*) filter (where ${predictions.status} <> 'revealed')`,
+          expired: sql<string>`count(*) filter (where ${predictions.status} <> 'revealed' and ${lt(predictions.maturesAt, revealCutoff)})`,
           sumAligned: sql<string>`coalesce(sum(case when ${predictions.revealedDirection} = 1 then ${predictions.returnBps} else -${predictions.returnBps} end) filter (where ${scoredCond}), 0)`,
         })
         .from(predictions)
@@ -206,7 +211,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
       const [current] = await cfg.db
         .select(predictionColumns)
         .from(predictions)
-        .where(and(publicFilter, sql`${predictions.status} <> 'revealed'`))
+        .where(and(publicFilter, sql`${predictions.status} <> 'revealed'`, gte(predictions.maturesAt, revealCutoff)))
         .orderBy(desc(predictions.committedAt))
         .limit(1)
       const recent = await cfg.db.select(predictionColumns).from(predictions).where(publicFilter).orderBy(desc(predictions.committedAt)).limit(RECENT_LIMIT)
@@ -214,7 +219,9 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
       return {
         scored,
         wins: Number(agg?.wins ?? 0),
-        open: Number(agg?.open ?? 0),
+        committed: Number(agg?.committed ?? 0),
+        open: Number(agg?.open ?? 0) - Number(agg?.expired ?? 0),
+        expired: Number(agg?.expired ?? 0),
         avgReturnBps: scored > 0 ? Math.round(Number(agg?.sumAligned ?? 0) / scored) : null,
         current: current ?? null,
         recent,
@@ -255,7 +262,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
       : null
 
     const body: ProofResponse = proofResponseSchema.parse({
-      stats: { scored: d.scored, wins: d.wins, pending: d.open, winRate, avgReturnBps: d.avgReturnBps },
+      stats: { scored: d.scored, wins: d.wins, pending: d.open, committed: d.committed, expired: d.expired, winRate, avgReturnBps: d.avgReturnBps },
       formatted: {
         winRate: winRate === null ? null : formatWinRate(winRate),
         avgReturn: d.avgReturnBps === null ? null : formatBps(d.avgReturnBps),
@@ -498,6 +505,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
       durationDays: pro!.days,
       recipient: pro!.payment.recipient,
       usdgAddress: pro!.payment.usdg,
+      ...(pro!.currency ? { currency: pro!.currency } : {}),
       chainId: pro!.chainId,
       ...(pro!.chain ? { chain: pro!.chain } : {}),
       telegramBot: pro!.telegramBot ?? null,
@@ -679,6 +687,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
       price: { raw: cfg.ask.minAmount.toString(), decimals: 6, formatted: formatUnits(cfg.ask.minAmount, 6) },
       recipient: cfg.ask.recipient,
       usdgAddress: cfg.ask.usdg,
+      ...(cfg.ask.currency ? { currency: cfg.ask.currency } : {}),
       chainId: cfg.ask.chainId,
       ...(cfg.ask.chain ? { chain: cfg.ask.chain } : {}),
     })

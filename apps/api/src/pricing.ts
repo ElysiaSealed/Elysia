@@ -1,10 +1,12 @@
 import { formatUnits } from 'viem'
 import { pricingResponseSchema, type PricingResponse } from '@elysia/api-client'
 
-/** USDG has 6 decimals. All prices are stored as integer micros (1_000_000 = $1) and are edited through env vars. */
+/** USDC and USDG both have 6 decimals. All prices are stored as integer micros (1_000_000 = $1) and are edited through env vars. */
 export const USDG_DECIMALS = 6
 
 export interface PricingConfig {
+  /** Currency of the payment network. Default 'USDG'. */
+  currency?: 'USDG' | 'USDC'
   /** Pro subscription: price per period and period length in days. */
   pro: { priceMicros: bigint; days: number }
   /** Ask: 0 means free. */
@@ -28,7 +30,7 @@ const price = (micros: bigint) => ({ raw: micros.toString(), decimals: USDG_DECI
 /** Public pricing overview. `paymentsOpen` mirrors PAID_FEATURES_ENABLED so the web can show whether buying works yet. */
 export function buildPricingResponse(cfg: PricingConfig, paymentsOpen: boolean): PricingResponse {
   return pricingResponseSchema.parse({
-    currency: 'USDG',
+    currency: cfg.currency ?? 'USDG',
     paymentsOpen,
     items: [
       { id: 'pro', name: 'Pro', free: cfg.pro.priceMicros === 0n, price: price(cfg.pro.priceMicros), unit: 'period', periodDays: cfg.pro.days },

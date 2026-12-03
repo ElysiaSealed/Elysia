@@ -13,6 +13,7 @@ export interface ProConfig {
   days: number
   /** Chain tempat USDG berada (mainnet 4663), untuk membangun transfer di wallet. */
   chainId: number
+  currency?: 'USDG' | 'USDC'
   /** Data jaringan untuk menambahkannya ke wallet (wallet_addEthereumChain). */
   chain?: { name: string; rpcUrl: string; explorerUrl: string }
   /** Username bot Telegram tanpa @. Kosong = tautan Telegram nonaktif. */

@@ -73,7 +73,7 @@ export function buildOpenApi() {
         },
       },
       '/pricing': {
-        get: { summary: 'Public prices (USDG): Pro, Ask, Signals API and Sponsored report. Edited through env vars.', responses: { '200': ok('Pricing overview', pricingResponseSchema) } },
+        get: { summary: 'Public prices (USDC on Elysium, USDG on Robinhood Chain): Pro, Ask, Signals API and Sponsored report. Edited through env vars.', responses: { '200': ok('Pricing overview', pricingResponseSchema) } },
       },
       '/burn': {
         get: { summary: 'Burn tracker $ELYS (burn contract history)', responses: { '200': ok('Total dan riwayat burn', burnResponseSchema) } },
@@ -105,13 +105,13 @@ export function buildOpenApi() {
       },
       '/pro/plan': {
         get: {
-          summary: 'Elysia Pro: harga, lama periode, penerima USDG, dan chain. Mati sampai PAID_FEATURES_ENABLED=true.',
+          summary: 'Elysia Pro: price, period length, recipient, payment token and chain. Off until PAID_FEATURES_ENABLED=true.',
           responses: { '200': ok('Rencana Pro', proPlanResponseSchema), '503': err('fitur berbayar belum aktif') },
         },
       },
       '/pro/subscribe': {
         post: {
-          summary: 'Aktifkan atau perpanjang Elysia Pro dengan tx pembayaran USDG yang sudah terkonfirmasi. Pengirim tx harus sama dengan alamat sesi; membayar kelipatan harga memberi kelipatan periode.',
+          summary: 'Activate or extend Elysia Pro with a confirmed stablecoin payment tx. The tx sender must be the session address; paying a multiple of the price gives a multiple of the period.',
           parameters: [{ name: 'authorization', in: 'header', required: true, schema: { type: 'string' } }],
           requestBody: { required: true, content: { 'application/json': { schema: schema(proSubscribeRequestSchema) } } },
           responses: {
@@ -162,7 +162,7 @@ export function buildOpenApi() {
       },
       '/ask/plan': {
         get: {
-          summary: 'Ask Elysia: harga, penerima USDG, token, dan chain pembayaran, agar web bisa membayar langsung dari wallet. Mati sampai PAID_FEATURES_ENABLED=true.',
+          summary: 'Ask Elysia: price, recipient, payment token and chain, so the web can pay straight from a wallet. Off until PAID_FEATURES_ENABLED=true.',
           responses: { '200': ok('Rencana Ask Elysia', askPlanResponseSchema), '503': err('fitur berbayar belum aktif') },
         },
       },

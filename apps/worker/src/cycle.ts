@@ -1,9 +1,10 @@
-import { and, count, desc, eq, inArray, lte } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, lte } from 'drizzle-orm'
 import type { Address, Hex } from 'viem'
 import { costLog, postQueue, predictions } from '@elysia/db'
-import { computePredictionHash, DIRECTION, type Direction } from '@elysia/shared'
+import { candleTimes, computePredictionHash, DIRECTION, REVEAL_WINDOW_SECONDS, type Direction } from '@elysia/shared'
 import { PERSONA_SYSTEM, buildPredictionPrompt, candidateFacts, type PredictionCandidate } from '../prompts/persona'
 import { z } from 'zod'
+import type { CandleSource } from './candles'
 import { decryptJson, encryptJson, randomSalt } from './crypto'
 import type { LedgerClient } from './ledger'
 import { generateStructured, type LlmClient, type Usage } from './llm'
@@ -11,31 +12,37 @@ import { mirrorToBackup, type Notifier } from './telegram'
 import { XApiError, type XClient } from './x'
 import { PipelineError, dueForPublish, enqueuePost, type Db, type EnqueueResult, type PostMode } from './queue'
 
-export const PREDICTION_HORIZON_SECONDS = 7 * 24 * 3600
+/** Whole hours, as required by ElysiaLedger. */
+export const PREDICTION_HORIZON_SECONDS = 24 * 3600
+const HORIZON_HOURS = PREDICTION_HORIZON_SECONDS / 3600
+/** Wait after the end time before reading its candle, so the candle surely exists. */
+export const REVEAL_DELAY_SECONDS = 180
 
 export interface CycleDeps {
   db: Db
   ledger: LedgerClient
-  /** Kunci 32 byte hex untuk mengenkripsi preimage (env PREIMAGE_KEY). */
+  /** HYPE price candles used to score a reveal. */
+  candles: CandleSource
+  /** 32-byte hex key that encrypts the preimage (env PREIMAGE_KEY). */
   encKey: string
   mode: PostMode
-  /** Kanal cadangan publik (Telegram); dipakai bersamaan dengan post publik. Opsional. */
+  /** Public backup channel (Telegram), used together with public posts. Optional. */
   backup?: Notifier
-  /** Kebijakan penerbitan ke X. Tanpa ini post bermode live tidak pernah terbit (dry tetap jalan). */
+  /** X publishing policy. Without it live posts are never published (dry still runs). */
   publish?: PublishPolicy
 }
 
-/** Yang dibutuhkan penerbit. Tidak butuh ledger: post data (pulse, laporan) bisa terbit tanpa commit/reveal aktif. */
+/** What the publisher needs. No ledger: data posts (pulse, reports) can be published without commit/reveal. */
 export type PublishDeps = Pick<CycleDeps, 'db' | 'backup' | 'publish'>
 
 export interface PublishPolicy {
   /** X client. Absent = Telegram-only publishing (X_POST_ENABLED=false): posts go to the public Telegram channel and nothing calls X. */
   x?: XClient
-  /** Batas jumlah post live sepanjang masa di database ini; 0 = tidak ada post live. Setelah tercapai, penerbit berhenti sendiri. */
+  /** Lifetime cap on live posts in this database; 0 = none. The publisher stops by itself once reached. */
   liveCap: number
-  /** Jeda minimum antar post live (ms), mis. 30 menit. */
+  /** Minimum gap between live posts (ms), e.g. 30 minutes. */
   minGapMs: number
-  /** Jenis post (kind) yang boleh keluar ke X; kosong/tidak diisi = semua. */
+  /** Post kinds allowed on X; empty or unset = all. */
   kinds?: string[]
   /** Live posts created longer ago than this are rejected instead of sent (missed posts are not replayed). Unset = no expiry. */
   maxAgeMs?: number
@@ -49,7 +56,7 @@ interface Preimage {
   direction: Direction
   horizon: number
   salt: Hex
-  /** Fakta tool result untuk pemeriksaan angka RiskGuard (bukan bagian dari hash). */
+  /** Tool-result facts for the RiskGuard number check (not part of the hash). */
   facts?: string[]
 }
 
@@ -78,28 +85,28 @@ const draftSchema = z.object({
 
 export class NoDataError extends PipelineError {}
 
-/** LLM memilih satu aset dari data oracle. Tanpa data: tidak ada prediksi (jawab "tidak tahu"). */
+/** The LLM calls a direction from the price data. No data means no prediction ("we do not know"). */
 export async function generatePredictionDraft(llm: LlmClient, db: Db, candidates: readonly PredictionCandidate[]) {
-  if (candidates.length === 0) throw new NoDataError('tidak ada data oracle; tidak ada prediksi hari ini')
+  if (candidates.length === 0) throw new NoDataError('no price data; no prediction today')
   const { value, usages } = await generateStructured(llm, draftSchema, {
     tier: 'small',
     system: PERSONA_SYSTEM,
-    user: buildPredictionPrompt(candidates, PREDICTION_HORIZON_SECONDS / 86400),
+    user: buildPredictionPrompt(candidates, HORIZON_HOURS),
   })
   await recordLlmCosts(db, usages)
   const chosen = candidates.find((c) => c.symbol === value.symbol)
-  if (!chosen) throw new PipelineError(`LLM memilih simbol di luar data: ${value.symbol}`)
+  if (!chosen) throw new PipelineError(`LLM chose a symbol outside the data: ${value.symbol}`)
   return {
     asset: chosen.asset,
     direction: DIRECTION[value.direction === 'up' ? 'UP' : 'DOWN'],
     text: value.text,
-    facts: candidateFacts(chosen, PREDICTION_HORIZON_SECONDS / 86400),
+    facts: candidateFacts(chosen, HORIZON_HOURS),
   }
 }
 
 // ----------------------------------------------------------------------- draft
 
-/** Simpan prediksi sebagai draft. Salt acak dibuat di sini dan hanya disimpan terenkripsi. */
+/** Store a prediction as a draft. The random salt is created here and only ever stored encrypted. */
 export async function draftPrediction(
   deps: CycleDeps,
   p: { text: string; asset: Address; direction: Direction; horizon?: number; facts?: string[] },
@@ -122,14 +129,14 @@ export async function draftPrediction(
 
 // ---------------------------------------------------------------------- commit
 
-/** commit(hash) on-chain; status menjadi 'committed' hanya setelah tx terkonfirmasi dan tx hash tersimpan. */
+/** On-chain commit; the status becomes 'committed' only after the tx is confirmed and its hash stored. */
 export async function commitPrediction(deps: CycleDeps, id: number): Promise<void> {
   const [pred] = await deps.db.select().from(predictions).where(eq(predictions.id, id))
-  if (!pred) throw new PipelineError(`prediksi ${id} tidak ada`)
-  if (pred.status !== 'draft') throw new PipelineError(`prediksi ${id} sudah berstatus ${pred.status}`)
+  if (!pred) throw new PipelineError(`prediction ${id} does not exist`)
+  if (pred.status !== 'draft') throw new PipelineError(`prediction ${id} already has status ${pred.status}`)
   const preimage = decryptJson<Preimage>(deps.encKey, pred.preimageEncrypted)
 
-  const res = await deps.ledger.commit(pred.hash as Hex)
+  const res = await deps.ledger.commit(pred.hash as Hex, preimage.horizon)
   await deps.db
     .update(predictions)
     .set({
@@ -137,17 +144,17 @@ export async function commitPrediction(deps: CycleDeps, id: number): Promise<voi
       ledgerId: res.ledgerId,
       commitTxHash: res.txHash,
       committedAt: new Date(Number(res.committedAt) * 1000),
-      maturesAt: new Date(Number(res.committedAt + BigInt(preimage.horizon)) * 1000),
+      maturesAt: new Date(Number(candleTimes(res.committedAt, preimage.horizon).endAt) * 1000),
     })
     .where(eq(predictions.id, id))
 }
 
 // ---------------------------------------------------------------------- antrian
 
-/** Masukkan teks prediksi ke antrian (RiskGuard + cek commit dilakukan di enqueuePost). */
+/** Queue the prediction text (RiskGuard and the commit check run in enqueuePost). */
 export async function queuePredictionPost(deps: CycleDeps, id: number): Promise<EnqueueResult> {
   const [pred] = await deps.db.select().from(predictions).where(eq(predictions.id, id))
-  if (!pred) throw new PipelineError(`prediksi ${id} tidak ada`)
+  if (!pred) throw new PipelineError(`prediction ${id} does not exist`)
   const { text, facts } = decryptJson<Preimage>(deps.encKey, pred.preimageEncrypted)
   return enqueuePost(deps.db, {
     kind: 'prediction',
@@ -159,14 +166,14 @@ export async function queuePredictionPost(deps: CycleDeps, id: number): Promise<
 
 // --------------------------------------------------------------------- publisher
 
-/** Biaya X API per post tanpa link (brief): ~$0,015. */
+/** X API cost per post without a link: about $0.015. */
 const X_POST_COST_USD_MICROS = 15_000n
 
 /**
- * Menerbitkan post yang sudah disetujui dan lewat jadwal.
- * Mode dry: hanya log + tandai posted. Mode live: hanya bila kebijakan penerbitan ada dan semua pengaman lolos:
- * jumlah post live belum mencapai batas (`liveCap`), jeda minimum antar post terpenuhi, dan jenis post diizinkan.
- * Post "diklaim" (status posted) SEBELUM dikirim ke X, supaya restart atau proses ganda tidak pernah mengirim dua kali.
+ * Publish approved posts that are due.
+ * Dry mode: log and mark posted. Live mode: only when a publishing policy exists and every guard passes: the live cap
+ * (`liveCap`) is not reached, the minimum gap has passed and the post kind is allowed.
+ * A post is claimed (status posted) BEFORE it is sent to X, so a restart or a second process never sends it twice.
  */
 export async function publishDue(deps: PublishDeps, now = new Date()): Promise<number[]> {
   const due = await dueForPublish(deps.db, now)
@@ -174,7 +181,7 @@ export async function publishDue(deps: PublishDeps, now = new Date()): Promise<n
   for (const post of due) {
     if (post.mode === 'live') {
       const policy = deps.publish
-      if (!policy) continue // tanpa kredensial X: post live menunggu, tidak membuat siklus gagal
+      if (!policy) continue // no X credentials: live posts wait instead of failing the loop
       // Runs before the cap, gap and kind checks, so a paused publisher still drops stale posts.
       if (policy.maxAgeMs !== undefined && now.getTime() - post.createdAt.getTime() > policy.maxAgeMs) {
         await deps.db
@@ -188,7 +195,7 @@ export async function publishDue(deps: PublishDeps, now = new Date()): Promise<n
       if (!policy.x && !deps.backup) continue // Telegram-only and no channel configured: keep the post queued instead of dropping it
       if (policy.kinds && policy.kinds.length > 0 && !policy.kinds.includes(post.kind)) continue
       const livePosted = await deps.db.select({ n: count() }).from(postQueue).where(and(eq(postQueue.mode, 'live'), eq(postQueue.status, 'posted')))
-      if (Number(livePosted[0]?.n ?? 0) >= policy.liveCap) break // batas tercapai: penerbit berhenti sampai batas dinaikkan
+      if (Number(livePosted[0]?.n ?? 0) >= policy.liveCap) break // cap reached: the publisher stops until the cap is raised
       const [last] = await deps.db
         .select({ at: postQueue.postedAt })
         .from(postQueue)
@@ -208,19 +215,19 @@ export async function publishDue(deps: PublishDeps, now = new Date()): Promise<n
           const sent = await policy.x.post(post.content, post.replyTo ? { replyTo: post.replyTo } : {})
           await deps.db.update(postQueue).set({ externalId: sent.id }).where(eq(postQueue.id, post.id))
           await deps.db.insert(costLog).values({ category: 'x_api', ref: 'post', usdMicros: X_POST_COST_USD_MICROS })
-          console.log(`[x:live] post #${post.id} (${post.kind}) terbit: ${sent.id}`)
+          console.log(`[x:live] post #${post.id} (${post.kind}) published: ${sent.id}`)
         } else {
           await deps.db.update(postQueue).set({ externalId: `tg-${post.id}` }).where(eq(postQueue.id, post.id))
           console.log(`[telegram:live] post #${post.id} (${post.kind}) sent to the public channel only (X disabled)`)
         }
       } catch (err) {
         const retryable = err instanceof XApiError && err.retryable
-        // Sementara: kembalikan ke antrian dan coba lagi siklus berikutnya. Permanen: tolak supaya tidak diulang terus.
+        // Temporary: put it back and retry next loop. Permanent: reject so it is not retried forever.
         await deps.db
           .update(postQueue)
           .set(retryable ? { status: 'approved', postedAt: null, externalId: null } : { status: 'rejected', externalId: null })
           .where(eq(postQueue.id, post.id))
-        console.error(`[x:live] post #${post.id} gagal${retryable ? ' (akan dicoba lagi)' : ' (ditolak, tidak diulang)'}: ${err instanceof Error ? err.message : String(err)}`)
+        console.error(`[x:live] post #${post.id} failed${retryable ? ' (will retry)' : ' (rejected, not retried)'}: ${err instanceof Error ? err.message : String(err)}`)
         if (err instanceof XApiError && err.accountBlocked) {
           policy.halted = true
           console.error('[x:live] publisher halted: X refused the account. Fix the account, then restart the worker.')
@@ -249,50 +256,52 @@ export async function publishDue(deps: PublishDeps, now = new Date()): Promise<n
 
 // ------------------------------------------------------------------------ reveal
 
-/** Reveal semua prediksi yang sudah jatuh tempo menurut waktu chain. Skor dihitung kontrak dari oracle. */
+/**
+ * Reveal every matured prediction by chain time, with the opens of its start and end candles; the contract scores it.
+ * After REVEAL_WINDOW the contract refuses, so an expired prediction stays committed and unrevealed in public.
+ * One failure does not block the others; it is retried next loop.
+ */
 export async function revealMatured(deps: CycleDeps): Promise<number[]> {
-  const nowChain = new Date(Number(await deps.ledger.chainTime()) * 1000)
+  const now = Number(await deps.ledger.chainTime())
   const rows = await deps.db
     .select()
     .from(predictions)
-    .where(and(inArray(predictions.status, ['committed', 'posted']), lte(predictions.maturesAt, nowChain)))
+    .where(
+      and(
+        inArray(predictions.status, ['committed', 'posted']),
+        lte(predictions.maturesAt, new Date((now - REVEAL_DELAY_SECONDS) * 1000)),
+        gte(predictions.maturesAt, new Date((now - REVEAL_WINDOW_SECONDS) * 1000)),
+      ),
+    )
 
   const revealed: number[] = []
   for (const pred of rows) {
-    if (pred.ledgerId === null || !pred.committedAt || !pred.maturesAt) continue
-    const pre = decryptJson<Preimage>(deps.encKey, pred.preimageEncrypted)
-    const feed = await deps.ledger.feedOf(pre.asset)
-    const rounds = await deps.ledger.findRounds(
-      feed,
-      BigInt(Math.floor(pred.committedAt.getTime() / 1000)),
-      BigInt(Math.floor(pred.maturesAt.getTime() / 1000)),
-    )
-    const res = await deps.ledger.reveal({
-      ledgerId: pred.ledgerId,
-      text: pre.text,
-      asset: pre.asset,
-      direction: pre.direction,
-      horizon: pre.horizon,
-      salt: pre.salt,
-      ...rounds,
-    })
-    await deps.db
-      .update(predictions)
-      .set({
-        status: 'revealed',
-        revealedText: pre.text,
-        revealedAsset: pre.asset,
-        revealedDirection: pre.direction,
-        revealTxHash: res.txHash,
-        revealedAt: new Date(),
-        startRoundId: res.startRoundId.toString(),
-        endRoundId: res.endRoundId.toString(),
-        won: res.won,
-        returnBps: Number(res.returnBps),
-        voided: res.voided,
-      })
-      .where(eq(predictions.id, pred.id))
-    revealed.push(pred.id)
+    if (pred.ledgerId === null || !pred.committedAt) continue
+    try {
+      const pre = decryptJson<Preimage>(deps.encKey, pred.preimageEncrypted)
+      const { startAt, endAt } = candleTimes(BigInt(Math.floor(pred.committedAt.getTime() / 1000)), pre.horizon)
+      const startPrice = await deps.candles.open(startAt)
+      const endPrice = await deps.candles.open(endAt)
+      const res = await deps.ledger.reveal({ ledgerId: pred.ledgerId, text: pre.text, direction: pre.direction, salt: pre.salt, startPrice, endPrice })
+      await deps.db
+        .update(predictions)
+        .set({
+          status: 'revealed',
+          revealedText: pre.text,
+          revealedAsset: pre.asset,
+          revealedDirection: pre.direction,
+          revealTxHash: res.txHash,
+          revealedAt: new Date(),
+          startPrice: startPrice.toString(),
+          endPrice: endPrice.toString(),
+          won: res.won,
+          returnBps: Number(res.returnBps),
+        })
+        .where(eq(predictions.id, pred.id))
+      revealed.push(pred.id)
+    } catch (e) {
+      console.error(`worker: reveal of prediction ${pred.id} failed (will retry): ${e instanceof Error ? e.message : String(e)}`)
+    }
   }
   return revealed
 }

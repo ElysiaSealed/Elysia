@@ -17,6 +17,7 @@ export interface AskConfig {
   minAmount: bigint
   /** Chain pembayaran dan datanya untuk menambahkan jaringan di wallet (hanya untuk GET /ask/plan). */
   chainId?: number
+  currency?: 'USDG' | 'USDC'
   chain?: { name: string; rpcUrl: string; explorerUrl: string }
   /** Waits between receipt lookups. Default RECEIPT_RETRY_MS; tests pass their own. */
   receiptRetryMs?: readonly number[]

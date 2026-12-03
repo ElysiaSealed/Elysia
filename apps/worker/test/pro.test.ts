@@ -227,7 +227,7 @@ describe.skipIf(!dbUp)('pollTelegram', () => {
 
   it('menyimpan kursor dan memakainya di putaran berikutnya; satu update gagal tidak memblokir', async () => {
     await sub(A, DAY)
-    await db.insert(telegramLinkCodes).values({ code: 'abcdef0123456789abcdef01', address: A, expiresAt: new Date(Date.now() + 10 * MIN) })
+    await db.insert(telegramLinkCodes).values({ code: 'abcdef0123456789abcdef01', address: A, expiresAt: new Date(NOW.getTime() + 10 * MIN) })
     const offsets: number[] = []
     const queue: TelegramUpdate[][] = [
       [
@@ -247,8 +247,8 @@ describe.skipIf(!dbUp)('pollTelegram', () => {
         sent.push(chatId)
       },
     }
-    expect(await pollTelegram(db, api, 0)).toBe(2)
-    expect(await pollTelegram(db, api, 0)).toBe(0)
+    expect(await pollTelegram(db, api, 0, () => NOW)).toBe(2)
+    expect(await pollTelegram(db, api, 0, () => NOW)).toBe(0)
     expect(offsets).toEqual([0, 12])
     expect(sent).toEqual(['6'])
     expect(await db.select().from(telegramLinks)).toEqual([expect.objectContaining({ address: A, chatId: '6' })])

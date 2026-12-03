@@ -10,6 +10,10 @@ describe('resolveRpcUrl', () => {
     expect(resolveRpcUrl(4663, undefined)).toBe(MAINNET.rpc)
   })
 
+  it('Elysium without RPC_URL uses the configured Elysium RPC', () => {
+    expect(resolveRpcUrl(CHAINS.elysium.id, undefined)).toBe(CHAINS.elysium.rpc)
+  })
+
   it('an explicit RPC_URL is kept (mainnet and other chains)', () => {
     expect(resolveRpcUrl(4663, 'https://rpc.example.test')).toBe('https://rpc.example.test')
     expect(resolveRpcUrl(31337, 'http://127.0.0.1:8545')).toBe('http://127.0.0.1:8545')

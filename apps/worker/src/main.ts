@@ -10,6 +10,7 @@ import { publishDue, revealMatured, type CycleDeps, type PublishDeps } from './c
 import { newDailyState, runDailyPrediction, type DailyDeps } from './daily'
 import { DEFAULT_KEEPER_CONFIG, mirrorPrices, type KeeperDeps, type MirrorFeed } from './keeper'
 import { optionalEncKey, optionalPrivateKey } from './keys'
+import { createHyperliquidCandles } from './candles'
 import { createLedgerClient } from './ledger'
 import { dispatchProAlerts, pollTelegram } from './pro'
 import { TelegramApi, TelegramBot } from './telegram'
@@ -25,7 +26,7 @@ import { resolveRpcUrl } from './rpc'
 const env = z
   .object({
     DATABASE_URL: z.string().min(1),
-    /** Optional: Robinhood Chain mainnet (CHAIN_ID 4663) defaults to its configured RPC; any other chain needs it explicitly. An empty value is invalid. */
+    /** Optional: Elysium (99901) and Robinhood Chain mainnet (4663) default to their configured RPC; any other chain needs it explicitly. An empty value is invalid. */
     RPC_URL: z.string().url().optional(),
     CHAIN_ID: z.coerce.number().int().default(CHAINS.mainnet.id),
     PREIMAGE_KEY: optionalEncKey,
@@ -79,8 +80,6 @@ const env = z
     /** Selisih DEX vs oracle: pool Uniswap v4 NVDA/USDG terdalam dipilih otomatis; DEX_POOL_ID mengunci satu pool (0x + 64 heks). Kedalaman minimum dalam USDG. */
     DEX_POOL_ID: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional().or(z.literal('')),
     DEX_MIN_DEPTH_USDG: z.coerce.number().positive().default(1000),
-    /** JSON [{"symbol":"NVDA","asset":"0x..."}]; kosong = aset mainnet bila CHAIN_ID=4663. Feed harus terdaftar di ElysiaLedger. */
-    PREDICTION_ASSETS: z.string().optional(),
     /** Keeper harga TESTNET: wallet sendiri (bukan agent) yang mendorong round ke feed tiruan. Kosong = nonaktif. */
     KEEPER_PRIVATE_KEY: optionalPrivateKey,
     /** JSON [{"symbol":"NVDA","source":"0x..mainnet","target":"0x..mock"}]; kosong = feed tiruan di addresses/testnet.json (CHAIN_ID=46630). */
@@ -125,6 +124,7 @@ const deps: CycleDeps | null = ledgerReady
       db,
       encKey: env.PREIMAGE_KEY!,
       mode: env.X_POST_MODE,
+      candles: createHyperliquidCandles(),
       ...(publish ? { publish } : {}),
       ...(backup ? { backup } : {}),
       ledger: createLedgerClient({
@@ -136,10 +136,10 @@ const deps: CycleDeps | null = ledgerReady
     }
   : null
 
-const assetsSchema = z.array(z.object({ symbol: z.string().min(1), asset: z.string().regex(/^0x[0-9a-fA-F]{40}$/) }))
-const predictionAssets = (
-  env.PREDICTION_ASSETS ? assetsSchema.parse(JSON.parse(env.PREDICTION_ASSETS)) : env.CHAIN_ID === 4663 ? MAINNET_ORACLE_ASSETS : []
-) as { symbol: string; asset: `0x${string}` }[]
+// The Stock Token features (daily summary, Pons report, pulse, market snapshots) read Robinhood data only. They stay off
+// on any other chain, so an old ORACLE_RPC_URL cannot publish Robinhood reports from an Elysium deployment.
+const robinhoodData = env.CHAIN_ID === CHAINS.mainnet.id || env.CHAIN_ID === CHAINS.testnet.id
+const oracleRpcUrl = robinhoodData ? env.ORACLE_RPC_URL : undefined
 
 // Satu klien LLM untuk semua pekerjaan (prediksi dan laporan). Tanpa LLM_API_KEY tidak ada yang dibuat (mock tidak boleh memposting).
 const llm =
@@ -153,15 +153,12 @@ const llm =
       })
     : null
 
-const dailyReady = Boolean(deps && llm && predictionAssets.length > 0)
 const daily: DailyDeps | null =
-  deps && llm && dailyReady
+  deps && llm
     ? {
         cycle: deps,
         llm,
-        read: createFeedReader(rpcUrl),
-        history: createFeedHistory(rpcUrl),
-        cfg: { hourUtc: env.DAILY_PREDICTION_HOUR_UTC, assets: predictionAssets, maxAttemptsPerDay: 3, minRetryMs: 15 * 60 * 1000 },
+        cfg: { hourUtc: env.DAILY_PREDICTION_HOUR_UTC, maxAttemptsPerDay: 3, minRetryMs: 15 * 60 * 1000 },
         state: newDailyState(),
       }
     : null
@@ -174,20 +171,20 @@ const stockAssets = (
 ) as { symbol: string; asset: `0x${string}`; feed: `0x${string}` }[]
 // Sumber harga DEX (Uniswap v4 mainnet) dipakai bersama oleh laporan harian dan snapshot pasar.
 const dexSource =
-  env.ORACLE_RPC_URL && CHAINS.mainnet.uniswapV4.poolManager && CHAINS.mainnet.usdg
-    ? makeDexSource(createDexClient(env.ORACLE_RPC_URL, CHAINS.mainnet.uniswapV4.poolManager), {
+  oracleRpcUrl && CHAINS.mainnet.uniswapV4.poolManager && CHAINS.mainnet.usdg
+    ? makeDexSource(createDexClient(oracleRpcUrl, CHAINS.mainnet.uniswapV4.poolManager), {
         usdg: CHAINS.mainnet.usdg,
         usdgDecimals: 6,
         minDepthUsdg: env.DEX_MIN_DEPTH_USDG,
         ...(env.DEX_POOL_ID ? { poolIdOverride: env.DEX_POOL_ID as `0x${string}` } : {}),
       })
     : undefined
-const reports: ReportDeps | null = llm && env.ORACLE_RPC_URL
+const reports: ReportDeps | null = llm && oracleRpcUrl
   ? {
       db,
       llm,
       mode: env.X_POST_MODE,
-      history: createFeedHistory(env.ORACLE_RPC_URL),
+      history: createFeedHistory(oracleRpcUrl),
       ...(dexSource ? { dex: dexSource } : {}),
       cfg: { summaryHourUtc: env.DAILY_SUMMARY_HOUR_UTC, ponsHourUtc: env.PONS_REPORT_HOUR_UTC, stockAssets, maxAttemptsPerDay: 3, minRetryMs: 15 * 60 * 1000 },
       state: new Map(),
@@ -196,7 +193,7 @@ const reports: ReportDeps | null = llm && env.ORACLE_RPC_URL
 console.log(
   reports
     ? `worker: laporan harian AKTIF (ringkasan Stock Token ${env.DAILY_SUMMARY_HOUR_UTC}:00 UTC, laporan Pons ${env.PONS_REPORT_HOUR_UTC}:00 UTC)`
-    : 'worker: laporan harian NONAKTIF (butuh LLM_API_KEY, LLM_BASE_URL, dan ORACLE_RPC_URL)',
+    : 'worker: laporan harian NONAKTIF (butuh Robinhood CHAIN_ID, LLM_API_KEY, LLM_BASE_URL, dan ORACLE_RPC_URL)',
 )
 
 const pulse: PulseDeps | null =
@@ -216,10 +213,10 @@ const pulse: PulseDeps | null =
 console.log(pulse ? `worker: pulse AKTIF (satu post tiap ${env.PULSE_INTERVAL_MINUTES} menit bila ada topik baru)` : 'worker: pulse NONAKTIF')
 
 // Snapshot harga oracle dan DEX untuk kartu "Stock Token movers" di web (tanpa LLM). Mainnet read-only; tanpa kunci.
-const market: MarketDeps | null = env.ORACLE_RPC_URL
+const market: MarketDeps | null = oracleRpcUrl
   ? {
       db,
-      history: createFeedHistory(env.ORACLE_RPC_URL),
+      history: createFeedHistory(oracleRpcUrl),
       ...(dexSource ? { dex: dexSource } : {}),
       assets: stockAssets,
       retentionMs: 8 * 24 * 3600_000,
@@ -282,8 +279,8 @@ let lastKeeperAt = 0
 
 console.log(
   daily
-    ? `worker: prediksi harian AKTIF (mulai ${env.DAILY_PREDICTION_HOUR_UTC}:00 UTC, ${predictionAssets.length} aset)`
-    : `worker: prediksi harian NONAKTIF (butuh commit/reveal aktif, LLM_API_KEY, LLM_BASE_URL, dan aset prediksi)`,
+    ? `worker: daily prediction ON (from ${env.DAILY_PREDICTION_HOUR_UTC}:00 UTC, HYPE, 24h)`
+    : 'worker: daily prediction OFF (needs commit/reveal, LLM_API_KEY and LLM_BASE_URL)',
 )
 console.log(
   ledgerReady
@@ -293,6 +290,7 @@ console.log(
 
 let lastHousekeepingAt = 0
 const HOUSEKEEPING_MS = 86_400_000
+const MIN_AGENT_BALANCE_WEI = 5_000_000_000_000_000n // 0.005 HYPE
 
 /** Once a day: prune old derived rows and report the database size against the free plan limit. */
 async function housekeeping(): Promise<void> {
@@ -308,6 +306,9 @@ async function housekeeping(): Promise<void> {
   const line = `worker: housekeeping: ${total} old rows removed, database ${size.mb.toFixed(0)} MB`
   if (size.level === 'ok') console.log(line)
   else console.error(`${line} (${size.level.toUpperCase()}: free plan limit is 500 MB, indexer pauses at ${env.DB_SIZE_LIMIT_MB} MB)`)
+
+  // The agent pays gas in HYPE for every commit and reveal (about 0.0001 HYPE each).
+  if (deps && (await deps.ledger.agentBalance()) < MIN_AGENT_BALANCE_WEI) console.error(`worker: agent wallet ${deps.ledger.agentAddress} is low on gas (below 0.005 HYPE)`)
 }
 
 async function tick(): Promise<void> {

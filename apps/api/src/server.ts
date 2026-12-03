@@ -83,6 +83,7 @@ const ask =
         recipient: askRecipient as `0x${string}`,
         minAmount: env.ASK_PRICE_USDG_MICROS,
         chainId: network.chainId,
+        currency: network.currency,
         chain: network.chain,
       }
     : undefined
@@ -98,6 +99,7 @@ const pro =
         },
         days: env.PRO_DAYS,
         chainId: network.chainId,
+        currency: network.currency,
         chain: network.chain,
         ...(env.TELEGRAM_BOT_USERNAME ? { telegramBot: env.TELEGRAM_BOT_USERNAME } : {}),
       }
@@ -131,6 +133,7 @@ const app = buildApp({
   paidFeaturesEnabled: env.PAID_FEATURES_ENABLED === 'true',
   publicCacheSeconds: env.PUBLIC_CACHE_SECONDS,
   pricing: {
+    currency: network?.currency ?? (env.CHAIN_ID === CHAINS.elysium.id ? 'USDC' : 'USDG'),
     pro: { priceMicros: env.PRO_PRICE_USDG_MICROS, days: env.PRO_DAYS },
     ask: { priceMicros: env.ASK_PRICE_USDG_MICROS },
     signals: { priceMicros: env.SIGNALS_PRICE_USDG_MICROS, days: env.SIGNALS_PERIOD_DAYS },

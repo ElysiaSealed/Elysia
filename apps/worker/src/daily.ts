@@ -1,19 +1,19 @@
 import { desc, eq, gte } from 'drizzle-orm'
-import { zeroAddress, type Address } from 'viem'
 import { postQueue, predictions, riskguardLog } from '@elysia/db'
 import { evaluate, toLogEntry, type RiskGuardInput } from '@elysia/riskguard'
+import { CANDLE_SECONDS } from '@elysia/shared'
+import type { PredictionCandidate } from '../prompts/persona'
+import { PRICE_COIN, PRICE_DECIMALS } from './candles'
 import { NoDataError, commitPrediction, draftPrediction, generatePredictionDraft, queuePredictionPost, type CycleDeps } from './cycle'
 import type { LlmClient } from './llm'
-import { priceChange, readOracleCandidates, type FeedHistory, type FeedReader, type OracleAsset } from './oracle'
+import { formatUsd } from './oracle'
 
 export interface DailyConfig {
-  /** Jam UTC paling awal Prediction of the Day dibuat (0-23). */
+  /** Earliest UTC hour (0-23) at which the Prediction of the Day is created. */
   hourUtc: number
-  /** Aset yang boleh diprediksi; feed-nya dibaca dari ElysiaLedger (feedOf), jadi harus sudah didaftarkan di kontrak. */
-  assets: readonly { symbol: string; asset: Address }[]
-  /** Batas percobaan membuat draft per hari UTC (draft ditolak RiskGuard atau LLM gagal). */
+  /** Cap on draft attempts per UTC day (draft blocked by RiskGuard or LLM failure). */
   maxAttemptsPerDay: number
-  /** Jeda minimum antar percobaan (ms), supaya kegagalan tidak membakar token LLM tiap siklus. */
+  /** Minimum gap between attempts (ms), so failures do not burn LLM tokens every loop. */
   minRetryMs: number
 }
 
@@ -26,9 +26,6 @@ export interface DailyState {
 export interface DailyDeps {
   cycle: CycleDeps
   llm: LlmClient
-  read: FeedReader
-  /** Riwayat round untuk perubahan harga 24 jam (opsional; tanpa ini prediksi hanya memakai harga terkini). */
-  history?: FeedHistory
   cfg: DailyConfig
   state: DailyState
 }
@@ -38,9 +35,29 @@ export type DailyStep = 'not_yet' | 'idle' | 'no_data' | 'blocked' | 'retry_late
 export const newDailyState = (): DailyState => ({ day: '', attempts: 0, lastAttemptAt: 0 })
 
 /**
- * Satu Prediction of the Day per hari UTC. Idempoten per siklus (aman dipanggil tiap menit) dan urutannya mengikuti brief:
- * data oracle -> LLM -> RiskGuard -> commit terkonfirmasi -> antrian persetujuan. Draft hanya dibuat SETELAH lolos RiskGuard,
- * jadi tidak ada prediksi yang di-commit on-chain tetapi dilarang posting.
+ * The HYPE candidate: the open of the current hourly candle and its change from 24 hours earlier, from the same source
+ * that scores the reveal. A missing current price gives no candidate; a missing older price only drops the change.
+ */
+async function priceCandidates(cycle: CycleDeps): Promise<PredictionCandidate[]> {
+  const asset = await cycle.ledger.asset()
+  const hour = ((await cycle.ledger.chainTime()) / CANDLE_SECONDS) * CANDLE_SECONDS
+  const price = await cycle.candles.open(hour).catch(() => null)
+  if (price === null) return []
+  const before = await cycle.candles.open(hour - 24n * CANDLE_SECONDS).catch(() => null)
+  return [
+    {
+      symbol: PRICE_COIN,
+      asset,
+      oraclePrice: `$${formatUsd(price, PRICE_DECIMALS)}`,
+      ...(before ? { change24h: { bps: Number(((price - before) * 10_000n) / before), windowHours: 24 } } : {}),
+    },
+  ]
+}
+
+/**
+ * One Prediction of the Day per UTC day. Idempotent per loop (safe to call every minute), in this order: price data ->
+ * LLM -> RiskGuard -> confirmed commit -> approval queue. A draft is stored only AFTER RiskGuard passes, so nothing is
+ * committed on-chain that may not be posted.
  */
 export async function runDailyPrediction(d: DailyDeps, now = new Date()): Promise<DailyStep> {
   const { db } = d.cycle
@@ -50,7 +67,7 @@ export async function runDailyPrediction(d: DailyDeps, now = new Date()): Promis
   if (d.state.day !== day) Object.assign(d.state, { day, attempts: 0, lastAttemptAt: 0 })
   const dayStart = new Date(`${day}T00:00:00.000Z`)
 
-  // Lanjutkan prediksi hari ini bila sudah ada (mis. proses mati setelah draft atau commit).
+  // Resume today's prediction if it exists (e.g. the process died after the draft or the commit).
   const [today] = await db.select().from(predictions).where(gte(predictions.createdAt, dayStart)).orderBy(desc(predictions.createdAt)).limit(1)
   if (today) {
     if (today.status === 'draft') await commitPrediction(d.cycle, today.id)
@@ -70,28 +87,9 @@ export async function runDailyPrediction(d: DailyDeps, now = new Date()): Promis
   d.state.attempts++
   d.state.lastAttemptAt = now.getTime()
 
-  // Harga dari feed yang terdaftar di kontrak (feed yang sama dipakai kontrak saat reveal). Waktu = waktu chain.
-  const ledger = d.cycle.ledger
-  const nowSec = await ledger.chainTime()
-  const withFeeds: OracleAsset[] = []
-  for (const a of d.cfg.assets) {
-    const feed = await ledger.feedOf(a.asset)
-    if (feed !== zeroAddress) withFeeds.push({ ...a, feed })
-  }
-  const spot = await readOracleCandidates(d.read, withFeeds, nowSec)
-  const candidates = d.history
-    ? await Promise.all(
-        spot.map(async (c) => {
-          const feed = withFeeds.find((w) => w.asset === c.asset)?.feed
-          const ch = feed ? await priceChange(d.history!, feed) : null
-          return ch ? { ...c, change24h: { bps: ch.changeBps, windowHours: ch.windowHours } } : c
-        }),
-      )
-    : spot
-
   let draft
   try {
-    draft = await generatePredictionDraft(d.llm, db, candidates)
+    draft = await generatePredictionDraft(d.llm, db, await priceCandidates(d.cycle))
   } catch (e) {
     if (e instanceof NoDataError) return 'no_data'
     throw e

@@ -38,7 +38,12 @@ export const proofResponseSchema = z.object({
   stats: z.object({
     scored: z.number().int().nonnegative(),
     wins: z.number().int().nonnegative(),
+    /** Committed, not revealed, and still inside the reveal window. */
     pending: z.number().int().nonnegative(),
+    /** Every public commit; shown next to the win rate so unrevealed calls cannot hide. */
+    committed: z.number().int().nonnegative(),
+    /** Committed but never revealed within the 7-day window. */
+    expired: z.number().int().nonnegative(),
     /** 0..1; null sampai ada prediksi yang dinilai. */
     winRate: z.number().min(0).max(1).nullable(),
     avgReturnBps: z.number().int().nullable(),
@@ -130,7 +135,7 @@ export const pricingItemSchema = z.object({
   periodDays: z.number().int().positive().nullable(),
 })
 export const pricingResponseSchema = z.object({
-  currency: z.literal('USDG'),
+  currency: z.enum(['USDG', 'USDC']),
   /** Mirrors PAID_FEATURES_ENABLED: false means buying is not open yet. */
   paymentsOpen: z.boolean(),
   items: z.array(pricingItemSchema),
@@ -338,7 +343,9 @@ export const proPlanResponseSchema = z.object({
   usdgAddress: z.string(),
   chainId: z.number().int().positive(),
   /** Data jaringan untuk wallet_addEthereumChain bila wallet belum mengenal chain ini. */
-  chain: z.object({ name: z.string(), rpcUrl: z.string().url(), explorerUrl: z.string().url() }).optional(),
+  chain: z.object({ name: z.string(), rpcUrl: z.string().url(), explorerUrl: z.string().url(), nativeSymbol: z.string().optional() }).optional(),
+  /** Symbol of the payment token behind `usdgAddress`. */
+  currency: z.enum(['USDG', 'USDC']).optional(),
   /** Username bot Telegram (tanpa @) untuk alert; null bila Telegram belum dikonfigurasi. */
   telegramBot: z.string().nullable(),
 })

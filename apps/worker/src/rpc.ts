@@ -2,8 +2,11 @@ import { CHAINS } from '@elysia/shared'
 
 const strip = (u: string) => u.replace(/\/+$/, '').toLowerCase()
 
+/** Chains that have a default RPC: Elysium (ledger) and Robinhood Chain mainnet. */
+const DEFAULT_RPC_CHAINS = [CHAINS.elysium, CHAINS.mainnet]
+
 /**
- * RPC for the chain the worker runs on. Robinhood Chain mainnet (4663) falls back to its configured RPC; any other chain needs an
+ * RPC for the chain the worker runs on. Chains in DEFAULT_RPC_CHAINS fall back to their configured RPC; any other chain needs an
  * explicit RPC_URL. An explicit URL that is the known RPC of a different chain is rejected (chain id / RPC mismatch).
  * Offline check only: it cannot know the chain id of an unknown URL.
  */
@@ -15,6 +18,7 @@ export function resolveRpcUrl(chainId: number, rpcUrl: string | undefined): stri
     }
     return rpcUrl
   }
-  if (chainId === CHAINS.mainnet.id) return CHAINS.mainnet.rpc
-  throw new Error(`RPC_URL is required when CHAIN_ID=${chainId}: the default RPC exists only for Robinhood Chain mainnet (${CHAINS.mainnet.id}).`)
+  const fallback = DEFAULT_RPC_CHAINS.find((c) => c.id === chainId)
+  if (fallback) return fallback.rpc
+  throw new Error(`RPC_URL is required when CHAIN_ID=${chainId}: default RPCs exist only for chains ${DEFAULT_RPC_CHAINS.map((c) => c.id).join(' and ')}.`)
 }

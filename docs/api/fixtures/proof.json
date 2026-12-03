@@ -1,5 +1,5 @@
 {
-  "stats": { "scored": 0, "wins": 0, "pending": 0, "winRate": null, "avgReturnBps": null },
+  "stats": { "scored": 0, "wins": 0, "pending": 0, "committed": 0, "expired": 0, "winRate": null, "avgReturnBps": null },
   "formatted": { "winRate": null, "avgReturn": null },
   "current": null,
   "recent": []

@@ -1,5 +1,5 @@
 {
-  "stats": { "scored": 8, "wins": 5, "pending": 4, "winRate": 0.625, "avgReturnBps": 412 },
+  "stats": { "scored": 8, "wins": 5, "pending": 4, "committed": 12, "expired": 0, "winRate": 0.625, "avgReturnBps": 412 },
   "formatted": { "winRate": "62.5%", "avgReturn": "+4.12%" },
   "current": {
     "day": 4,

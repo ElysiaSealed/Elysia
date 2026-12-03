@@ -88,7 +88,7 @@ describe.skipIf(!dbUp)('API publik', () => {
       const res = await get('/proof')
       expect(res.statusCode).toBe(200)
       const body = proofResponseSchema.parse(res.json())
-      expect(body.stats).toEqual({ scored: 0, wins: 0, pending: 0, winRate: null, avgReturnBps: null })
+      expect(body.stats).toEqual({ scored: 0, wins: 0, pending: 0, committed: 0, expired: 0, winRate: null, avgReturnBps: null })
       expect(body.current).toBeNull()
       expect(body.formatted).toEqual({ winRate: null, avgReturn: null })
     })
@@ -116,8 +116,16 @@ describe.skipIf(!dbUp)('API publik', () => {
     })
 
     it('hari dibatasi pada horizon', async () => {
-      await seed({ ledgerId: 5, status: 'posted', committedAt: day(30) })
+      await seed({ ledgerId: 5, status: 'posted', committedAt: day(10) })
       expect((proofResponseSchema.parse((await get('/proof')).json())).current?.day).toBe(7)
+    })
+
+    it('counts a call that missed the reveal window as expired, not pending or current', async () => {
+      await seed({ ledgerId: 5, status: 'posted', committedAt: day(30) })
+      const body = proofResponseSchema.parse((await get('/proof')).json())
+      expect(body.stats).toMatchObject({ committed: 1, expired: 1, pending: 0, scored: 0 })
+      expect(body.current).toBeNull()
+      expect(body.recent).toHaveLength(1)
     })
 
     it('draft tidak pernah terlihat, dan teks sebelum reveal tidak bocor', async () => {

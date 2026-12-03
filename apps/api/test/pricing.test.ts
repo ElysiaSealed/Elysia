@@ -28,4 +28,9 @@ describe('buildPricingResponse', () => {
     expect(byId(r, 'signals').free).toBe(true)
     expect(byId(r, 'sponsored').price.formatted).toBe('1000')
   })
+
+  it('names USDC when the payment network is Elysium', () => {
+    expect(buildPricingResponse({ ...DEFAULT_PRICING, currency: 'USDC' }, false).currency).toBe('USDC')
+    expect(buildPricingResponse(DEFAULT_PRICING, false).currency).toBe('USDG')
+  })
 })

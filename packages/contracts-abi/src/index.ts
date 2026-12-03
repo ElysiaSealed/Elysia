@@ -12,9 +12,27 @@ export const elysiaLedgerAbi = [
         "name": "initialAgent",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "asset_",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "CANDLE_INTERVAL",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -25,19 +43,6 @@ export const elysiaLedgerAbi = [
         "name": "",
         "type": "uint8",
         "internalType": "uint8"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MAX_END_LAG",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint32",
-        "internalType": "uint32"
       }
     ],
     "stateMutability": "view"
@@ -57,7 +62,7 @@ export const elysiaLedgerAbi = [
   },
   {
     "type": "function",
-    "name": "MAX_START_AGE",
+    "name": "MIN_HORIZON",
     "inputs": [],
     "outputs": [
       {
@@ -70,7 +75,20 @@ export const elysiaLedgerAbi = [
   },
   {
     "type": "function",
-    "name": "MIN_HORIZON",
+    "name": "PRICE_DECIMALS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "REVEAL_WINDOW",
     "inputs": [],
     "outputs": [
       {
@@ -116,12 +134,59 @@ export const elysiaLedgerAbi = [
   },
   {
     "type": "function",
+    "name": "asset",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "candleTimes",
+    "inputs": [
+      {
+        "name": "committedAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "horizon",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "startAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "endAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
     "name": "commit",
     "inputs": [
       {
         "name": "hash",
         "type": "bytes32",
         "internalType": "bytes32"
+      },
+      {
+        "name": "horizon",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ],
     "outputs": [
@@ -156,7 +221,7 @@ export const elysiaLedgerAbi = [
         "internalType": "string"
       },
       {
-        "name": "asset",
+        "name": "asset_",
         "type": "address",
         "internalType": "address"
       },
@@ -184,25 +249,6 @@ export const elysiaLedgerAbi = [
       }
     ],
     "stateMutability": "pure"
-  },
-  {
-    "type": "function",
-    "name": "feedOf",
-    "inputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract AggregatorV3Interface"
-      }
-    ],
-    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -256,29 +302,19 @@ export const elysiaLedgerAbi = [
             "internalType": "uint32"
           },
           {
-            "name": "asset",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
             "name": "startPrice",
-            "type": "int256",
-            "internalType": "int256"
+            "type": "uint64",
+            "internalType": "uint64"
           },
           {
             "name": "endPrice",
-            "type": "int256",
-            "internalType": "int256"
+            "type": "uint64",
+            "internalType": "uint64"
           },
           {
             "name": "returnBps",
             "type": "int256",
             "internalType": "int256"
-          },
-          {
-            "name": "voided",
-            "type": "bool",
-            "internalType": "bool"
           }
         ]
       }
@@ -365,19 +401,9 @@ export const elysiaLedgerAbi = [
         "internalType": "string"
       },
       {
-        "name": "asset",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
         "name": "direction",
         "type": "uint8",
         "internalType": "uint8"
-      },
-      {
-        "name": "horizon",
-        "type": "uint32",
-        "internalType": "uint32"
       },
       {
         "name": "salt",
@@ -385,14 +411,14 @@ export const elysiaLedgerAbi = [
         "internalType": "bytes32"
       },
       {
-        "name": "startRoundId",
-        "type": "uint80",
-        "internalType": "uint80"
+        "name": "startPrice",
+        "type": "uint64",
+        "internalType": "uint64"
       },
       {
-        "name": "endRoundId",
-        "type": "uint80",
-        "internalType": "uint80"
+        "name": "endPrice",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "outputs": [],
@@ -419,24 +445,6 @@ export const elysiaLedgerAbi = [
         "name": "newAgent",
         "type": "address",
         "internalType": "address"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setFeed",
-    "inputs": [
-      {
-        "name": "asset",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "feed",
-        "type": "address",
-        "internalType": "contract AggregatorV3Interface"
       }
     ],
     "outputs": [],
@@ -480,19 +488,6 @@ export const elysiaLedgerAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "voidCount",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -541,25 +536,12 @@ export const elysiaLedgerAbi = [
         "type": "uint64",
         "indexed": false,
         "internalType": "uint64"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "FeedSet",
-    "inputs": [
-      {
-        "name": "asset",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
       },
       {
-        "name": "feed",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
+        "name": "horizon",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
       }
     ],
     "anonymous": false
@@ -656,28 +638,28 @@ export const elysiaLedgerAbi = [
         "internalType": "bytes32"
       },
       {
-        "name": "startRoundId",
-        "type": "uint80",
+        "name": "startAt",
+        "type": "uint64",
         "indexed": false,
-        "internalType": "uint80"
+        "internalType": "uint64"
       },
       {
-        "name": "endRoundId",
-        "type": "uint80",
+        "name": "endAt",
+        "type": "uint64",
         "indexed": false,
-        "internalType": "uint80"
+        "internalType": "uint64"
       },
       {
         "name": "startPrice",
-        "type": "int256",
+        "type": "uint64",
         "indexed": false,
-        "internalType": "int256"
+        "internalType": "uint64"
       },
       {
         "name": "endPrice",
-        "type": "int256",
+        "type": "uint64",
         "indexed": false,
-        "internalType": "int256"
+        "internalType": "uint64"
       },
       {
         "name": "returnBps",
@@ -686,13 +668,13 @@ export const elysiaLedgerAbi = [
         "internalType": "int256"
       },
       {
-        "name": "won",
-        "type": "bool",
+        "name": "minMoveBps",
+        "type": "uint16",
         "indexed": false,
-        "internalType": "bool"
+        "internalType": "uint16"
       },
       {
-        "name": "voided",
+        "name": "won",
         "type": "bool",
         "indexed": false,
         "internalType": "bool"
@@ -722,27 +704,12 @@ export const elysiaLedgerAbi = [
   },
   {
     "type": "error",
-    "name": "InvalidEndRound",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "InvalidFeed",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "InvalidHorizon",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "InvalidStartRound",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "NoFeed",
+    "name": "InvalidPrice",
     "inputs": []
   },
   {
@@ -780,6 +747,11 @@ export const elysiaLedgerAbi = [
   {
     "type": "error",
     "name": "RenounceDisabled",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "RevealExpired",
     "inputs": []
   },
   {

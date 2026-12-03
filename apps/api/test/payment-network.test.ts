@@ -10,7 +10,8 @@ describe('resolvePaymentNetwork', () => {
     expect(n.chainId).toBe(4663)
     expect(n.usdg).toBe(CHAINS.mainnet.usdg)
     expect(n.rpcUrl).toBe(CHAINS.mainnet.rpc)
-    expect(n.chain).toEqual({ name: 'Robinhood Chain', rpcUrl: CHAINS.mainnet.rpc, explorerUrl: CHAINS.mainnet.explorer })
+    expect(n.currency).toBe('USDG')
+    expect(n.chain).toEqual({ name: 'Robinhood Chain', rpcUrl: CHAINS.mainnet.rpc, explorerUrl: CHAINS.mainnet.explorer, nativeSymbol: CHAINS.mainnet.nativeCurrency.symbol })
   })
 
   it('legacy ASK_RPC_URL is still used on mainnet', () => {
@@ -43,8 +44,20 @@ describe('resolvePaymentNetwork', () => {
   })
 })
 
-describe('resolvePaymentNetwork: chains outside the payment list', () => {
-  it('rejects Elysium until payments move there', () => {
-    expect(() => resolvePaymentNetwork({ PAYMENT_CHAIN_ID: 99901, PAYMENT_USDG_ADDRESS: CHAINS.elysium.usdc })).toThrow()
+describe('resolvePaymentNetwork: Elysium', () => {
+  it('uses the official USDC and the Elysium RPC, and ignores the Robinhood ASK_RPC_URL', () => {
+    const n = resolvePaymentNetwork({ PAYMENT_CHAIN_ID: 99901, ASK_RPC_URL: CHAINS.mainnet.rpc })!
+    expect(n).toMatchObject({ chainId: 99901, usdg: CHAINS.elysium.usdc, currency: 'USDC', rpcUrl: CHAINS.elysium.rpc })
+    expect(n.chain.nativeSymbol).toBe('HYPE')
+  })
+
+  it('rejects any other token, including the Robinhood USDG', () => {
+    for (const token of [TUSDG, CHAINS.mainnet.usdg]) {
+      expect(() => resolvePaymentNetwork({ PAYMENT_CHAIN_ID: 99901, PAYMENT_USDG_ADDRESS: token })).toThrow(/official USDC/)
+    }
+  })
+
+  it('the Elysium testnet is not a payment network', () => {
+    expect(() => resolvePaymentNetwork({ PAYMENT_CHAIN_ID: 99801, PAYMENT_USDG_ADDRESS: TUSDG })).toThrow(/not supported/)
   })
 })
