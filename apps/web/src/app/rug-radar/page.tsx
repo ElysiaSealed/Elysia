@@ -28,7 +28,7 @@ export default async function RugRadarPage() {
           </div>
           <div className="pg-list">
             {radar.items.map((t) => (
-              <a key={t.token} className="pg-row" href={t.explorerUrl} target="_blank" rel="noopener">
+              <a key={t.token} className={t.riskDataAvailable ? 'pg-row' : 'pg-row launch'} href={t.explorerUrl} target="_blank" rel="noopener">
                 <div className="main">
                   <b>{t.symbol ?? 'Unknown'}</b>
                   <span>{t.name ?? t.token}</span>
@@ -43,18 +43,23 @@ export default async function RugRadarPage() {
                     <span className="mono-v">{t.launchpad}</span>
                   </div>
                 ) : null}
-                <div className="cell">
-                  <span className="k">Creator tax</span>
-                  <span className="mono-v">{bpsText(t.creatorTaxBps)}</span>
-                </div>
-                <div className="cell">
-                  <span className="k">Top holder</span>
-                  <span className="mono-v">{bpsText(t.topHolderShareBps)}</span>
-                </div>
+                {/* Launchpad rows are not analyzed, so their tax and holder cells would always be n/a. */}
+                {t.riskDataAvailable ? (
+                  <>
+                    <div className="cell">
+                      <span className="k">Creator tax</span>
+                      <span className="mono-v">{bpsText(t.creatorTaxBps)}</span>
+                    </div>
+                    <div className="cell">
+                      <span className="k">Top holder</span>
+                      <span className="mono-v">{bpsText(t.topHolderShareBps)}</span>
+                    </div>
+                  </>
+                ) : null}
                 <div className="pg-flags">
                   {t.graduated ? <span className="pg-flag ok">Graduated</span> : null}
                   {!t.riskDataAvailable ? (
-                    <span className="pg-flag">Risk data not available</span>
+                    <span className="pg-flag na">Risk data not available</span>
                   ) : t.redFlags.length === 0 ? (
                     <span className="pg-flag ok">No flags</span>
                   ) : (
@@ -71,7 +76,8 @@ export default async function RugRadarPage() {
         </>
       )}
       <p className="pg-note" style={{ marginTop: 22 }}>
-        “n/a” means the value is not known. A missing flag is not a clean result. Nothing here is financial advice.
+        {radar?.items.some((t) => t.riskDataAvailable) ? '“n/a” means the value is not known. ' : ''}
+        A missing flag is not a clean result. Nothing here is financial advice.
       </p>
     </PageShell>
   )
