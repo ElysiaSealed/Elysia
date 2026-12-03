@@ -3,6 +3,7 @@ import { Empty, PageShell } from '@/components/pages/PageShell'
 import { PredictionRow } from '@/components/pages/PredictionRow'
 import { api, safe } from '@/lib/api'
 import { fmtUtc, horizonLabel } from '@/lib/format'
+import { LEDGER_ADDRESS, LEDGER_URL } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Proof of Intelligence · ELYSIA', alternates: { canonical: '/proof' } }
@@ -87,6 +88,12 @@ export default async function ProofPage() {
           )}
           <p className="pg-note" style={{ marginTop: 22 }}>
             Scored by the contract’s fixed rule from Hyperliquid HYPE candle prices that ELYSIA submits at reveal. The contract does not verify those prices; anyone can re-check them. Calls can be wrong. Nothing here is financial advice.
+          </p>
+          <p className="pg-note" style={{ marginTop: 14, wordBreak: 'break-all' }}>
+            ElysiaLedger contract (not the token):{' '}
+            <a className="pg-link" href={LEDGER_URL} target="_blank" rel="noopener">
+              {LEDGER_ADDRESS}
+            </a>
           </p>
         </>
       )}

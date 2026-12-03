@@ -92,7 +92,7 @@ The `o` field is the opening price. That API keeps the latest 5,000 candles, abo
 
 ## Status
 
-The move to Elysium is in progress on the `dev-elysium` branch. State as of 3 Dec 2026:
+ELYSIA runs on Elysium. State as of 3 Dec 2026:
 
 | Part | State |
 | --- | --- |
@@ -100,12 +100,12 @@ The move to Elysium is in progress on the `dev-elysium` branch. State as of 3 De
 | `ElysiaLedger` contract and tests | **Deployed on Elysium**, first call committed |
 | Indexer for Montra, Ascend and Eleos launches | Running |
 | Worker and API | Running; posts go to Telegram, X is off, paid features are closed |
-| Web | Done, not deployed: the public site still shows the earlier Robinhood Chain version |
+| Web | Live at [elysiasealed.tech](https://elysiasealed.tech) |
 | First reveal | Due from 4 Dec 2026, 10:00 UTC |
 
-**ElysiaLedger:** [`0x89D5E9A903af6dA38977BaD6954E0Bd380429B53`](https://elysium.kinetiq.xyz/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53). Details and how to verify: [contracts/smart_contract.md](contracts/smart_contract.md).
+**ElysiaLedger:** [`0x89D5E9A903af6dA38977BaD6954E0Bd380429B53`](https://elysium.kinetiq.xyz/explorer/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53). Details and how to verify: [contracts/smart_contract.md](contracts/smart_contract.md).
 
-**Token:** `$ELYSIA` ("Elysia Agent") on Elysium mainnet: [`0x1c922dC90df73FFB470937cdCA159B75632D9298`](https://elysium.kinetiq.xyz/address/0x1c922dC90df73FFB470937cdCA159B75632D9298). Check the address character by character.
+**Token:** `$ELYSIA` ("Elysia Agent") on Elysium mainnet: [`0x1c922dC90df73FFB470937cdCA159B75632D9298`](https://elysium.kinetiq.xyz/explorer/address/0x1c922dC90df73FFB470937cdCA159B75632D9298). Check the address character by character.
 
 ---
 
@@ -164,7 +164,6 @@ Requires Node.js 22 or newer, pnpm 10 and [Foundry](https://getfoundry.sh).
 ```bash
 git clone https://github.com/ElysiaSealed/Elysia.git
 cd Elysia
-git checkout dev-elysium
 
 pnpm install
 sh scripts/install-contract-libs.sh

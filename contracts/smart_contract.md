@@ -16,7 +16,7 @@ Status: deployed and **in use since 3 Dec 2026**. The first call was committed a
 
 **ElysiaLedger**: commit-reveal ledger with on-chain scoring for one asset (HYPE). It holds no funds and cannot be upgraded.
 
-[`0x89D5E9A903af6dA38977BaD6954E0Bd380429B53`](https://elysium.kinetiq.xyz/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53)
+[`0x89D5E9A903af6dA38977BaD6954E0Bd380429B53`](https://elysium.kinetiq.xyz/explorer/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53)
 
 Deploy transaction (block 16,077,218):
 [`0x2d15681db063bf35f382d2ae08363441b41b44897f66d5327f83b6aef6e07f00`](https://elysium.kinetiq.xyz/transaction/0x2d15681db063bf35f382d2ae08363441b41b44897f66d5327f83b6aef6e07f00)

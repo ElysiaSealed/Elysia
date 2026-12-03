@@ -19,3 +19,7 @@ export const ELYSIA_CA = /^0x[0-9a-fA-F]{40}$/.test(RAW_CA) ? RAW_CA : ''
 
 /** Elysium mainnet (99901) explorer page of the token. NEXT_PUBLIC_ELYSIA_CA_URL overrides it. */
 export const ELYSIA_CA_URL = ELYSIA_CA ? process.env.NEXT_PUBLIC_ELYSIA_CA_URL || `https://elysium.kinetiq.xyz/explorer/address/${ELYSIA_CA}` : ''
+
+/** ElysiaLedger on Elysium mainnet; mirrors packages/contracts-abi/addresses/elysium.json (checked by a test). */
+export const LEDGER_ADDRESS = '0x89D5E9A903af6dA38977BaD6954E0Bd380429B53'
+export const LEDGER_URL = `https://elysium.kinetiq.xyz/explorer/address/${LEDGER_ADDRESS}`
