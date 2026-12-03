@@ -9,21 +9,20 @@ contract DeployElysiaLedgerTest is Test {
     address deployer = makeAddr("deployer");
     address agent = makeAddr("agent");
 
-    function test_run_ownerIsDeployerNotScriptSender() public {
-        vm.chainId(4663);
+    // One test only: vm.setEnv is process-wide, so parallel tests with different values would race.
+    function test_run_chainAndRoles() public {
         vm.setEnv("DEPLOYER_ADDRESS", vm.toString(deployer));
         vm.setEnv("AGENT_ADDRESS", vm.toString(agent));
-        ElysiaLedger ledger = new DeployElysiaLedger().run();
+        DeployElysiaLedger script = new DeployElysiaLedger();
+
+        vm.chainId(99801);
+        vm.expectRevert(bytes("DeployElysiaLedger: only Elysium mainnet (99901)"));
+        script.run();
+
+        vm.chainId(99901);
+        ElysiaLedger ledger = script.run();
         assertEq(ledger.owner(), deployer);
         assertEq(ledger.agent(), agent);
-    }
-
-    function test_run_rejectsOtherChains() public {
-        vm.chainId(46630);
-        vm.setEnv("DEPLOYER_ADDRESS", vm.toString(deployer));
-        vm.setEnv("AGENT_ADDRESS", vm.toString(agent));
-        DeployElysiaLedger s = new DeployElysiaLedger();
-        vm.expectRevert(bytes("DeployElysiaLedger: only Robinhood Chain mainnet (4663)"));
-        s.run();
+        assertEq(ledger.asset(), script.WHYPE());
     }
 }

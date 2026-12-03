@@ -2,58 +2,57 @@
 pragma solidity 0.8.28;
 
 import {Ownable2Step, Ownable} from "@openzeppelin/contracts/access/Ownable2Step.sol";
-import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
-import {IPhaseProxy} from "./interfaces/IPhaseProxy.sol";
 
 /// @title ElysiaLedger
-/// @notice Commit-reveal for Elysia predictions. `commit(hash)` is recorded before posting, `reveal()` runs at maturity,
-///         and the score is computed on-chain from the Chainlink oracle price.
-/// @dev Hash = keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt)).
-///      Aset tersembunyi saat commit, jadi harga awal/akhir dibuktikan lewat roundId saat reveal. Kontrak memverifikasi
-///      bahwa round awal adalah round terakhir sebelum commit dan round akhir adalah round pertama sesudah jatuh tempo,
-///      sehingga agent tidak bisa memilih round yang menguntungkan.
-///      Catatan: `roundId + 1` / `roundId - 1` hanya valid dalam satu phase aggregator Chainlink.
-///      Harga yang terlalu basi (round awal lebih tua dari MAX_START_AGE sebelum commit, atau round akhir lebih lambat
-///      dari MAX_END_LAG setelah jatuh tempo, mis. pasar saham tutup) tidak membuat reveal gagal: prediksi tercatat
-///      sebagai VOID, tidak dihitung menang atau kalah, dan tidak masuk `winCount` maupun `sumReturnBps`.
+/// @notice Commit-reveal for Elysia predictions on one asset, for chains without an on-chain price feed.
+///         `commit(hash, horizon)` is recorded before posting; `reveal()` runs once the end candle has opened.
+///         The horizon is public from the start, the text and direction stay hidden until reveal.
+/// @dev TRUST MODEL: the contract proves what was predicted and when. It does NOT verify prices. The agent supplies the
+///      start and end price at reveal, and anyone can check them against the public source:
+///      the open of the Hyperliquid 1-hour candle (HYPE perpetual) that begins at `startAt` and at `endAt`.
+///      Both times are derived from the commit time by this contract; the agent only chooses when to commit.
+///      Reveal closes REVEAL_WINDOW after the end candle, while the public data is still available for checking.
+///      A prediction that is not revealed in time stays unrevealed for good: compare revealCount with commitCount.
+///      Prices use PRICE_DECIMALS decimals.
+///      Hash = keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt)).
 contract ElysiaLedger is Ownable2Step {
     uint8 public constant UP = 1;
     uint8 public constant DOWN = 2;
     uint32 public constant MIN_HORIZON = 1 hours;
-    uint32 public constant MAX_HORIZON = 365 days;
-    /// Umur maksimum round awal terhadap waktu commit (keputusan Head Dev).
-    uint32 public constant MAX_START_AGE = 1 hours;
-    /// Jeda maksimum round akhir setelah jatuh tempo (keputusan Head Dev).
-    uint32 public constant MAX_END_LAG = 2 hours;
+    /// Kept well inside the period for which the public candle history is available (about 208 days).
+    uint32 public constant MAX_HORIZON = 30 days;
+    uint32 public constant CANDLE_INTERVAL = 1 hours;
+    /// Latest reveal, counted from the open of the end candle.
+    uint32 public constant REVEAL_WINDOW = 7 days;
+    uint8 public constant PRICE_DECIMALS = 8;
 
     struct Prediction {
         bytes32 hash;
         uint64 committedAt;
-        uint16 minMoveBps; // snapshot saat commit
+        uint16 minMoveBps; // snapshot taken at commit
         bool revealed;
         bool won;
         uint8 direction;
         uint32 horizon;
-        address asset;
-        int256 startPrice;
-        int256 endPrice;
+        uint64 startPrice;
+        uint64 endPrice;
         int256 returnBps;
-        bool voided; // true: harga basi, tidak dinilai
     }
 
+    /// @notice Identifier of the only predicted asset (part of every commit hash).
+    address public immutable asset;
+
     address public agent;
-    uint16 public minMoveBps; // definisi "menang": default 0 = arah saja
+    uint16 public minMoveBps; // 0 = direction only
     uint256 public commitCount;
     uint256 public revealCount;
     uint256 public winCount;
-    uint256 public voidCount; // prediksi yang direveal tetapi tidak dinilai; dinilai = revealCount - voidCount
-    int256 public sumReturnBps; // searah klaim: prediksi turun yang benar bernilai positif
+    int256 public sumReturnBps; // in the direction of the call: a correct "down" call is positive
 
     mapping(uint256 => Prediction) private _predictions;
     mapping(bytes32 => bool) public hashUsed;
-    mapping(address => AggregatorV3Interface) public feedOf;
 
-    event Committed(uint256 indexed id, bytes32 indexed hash, uint64 committedAt);
+    event Committed(uint256 indexed id, bytes32 indexed hash, uint64 committedAt, uint32 horizon);
     event Revealed(
         uint256 indexed id,
         string text,
@@ -61,16 +60,15 @@ contract ElysiaLedger is Ownable2Step {
         uint8 direction,
         uint32 horizon,
         bytes32 salt,
-        uint80 startRoundId,
-        uint80 endRoundId,
-        int256 startPrice,
-        int256 endPrice,
+        uint64 startAt,
+        uint64 endAt,
+        uint64 startPrice,
+        uint64 endPrice,
         int256 returnBps,
-        bool won,
-        bool voided
+        uint16 minMoveBps,
+        bool won
     );
     event AgentSet(address indexed agent);
-    event FeedSet(address indexed asset, address indexed feed);
     event MinMoveBpsSet(uint16 minMoveBps);
 
     error NotAgent();
@@ -82,11 +80,9 @@ contract ElysiaLedger is Ownable2Step {
     error InvalidDirection();
     error InvalidHorizon();
     error NotMatured();
-    error NoFeed();
-    error InvalidStartRound();
-    error InvalidEndRound();
+    error InvalidPrice();
+    error RevealExpired();
     error ZeroAddress();
-    error InvalidFeed();
     error RenounceDisabled();
 
     modifier onlyAgent() {
@@ -94,15 +90,16 @@ contract ElysiaLedger is Ownable2Step {
         _;
     }
 
-    constructor(address initialOwner, address initialAgent) Ownable(initialOwner) {
-        if (initialAgent == address(0)) revert ZeroAddress();
+    constructor(address initialOwner, address initialAgent, address asset_) Ownable(initialOwner) {
+        if (initialAgent == address(0) || asset_ == address(0)) revert ZeroAddress();
         agent = initialAgent;
+        asset = asset_;
         emit AgentSet(initialAgent);
     }
 
     // ---------------------------------------------------------------- admin
 
-    /// @dev Dinonaktifkan: tanpa owner, agent dan feed tidak bisa dirotasi.
+    /// @dev Disabled: without an owner the agent could not be rotated.
     function renounceOwnership() public pure override {
         revert RenounceDisabled();
     }
@@ -113,13 +110,7 @@ contract ElysiaLedger is Ownable2Step {
         emit AgentSet(newAgent);
     }
 
-    function setFeed(address asset, AggregatorV3Interface feed) external onlyOwner {
-        if (asset == address(0) || address(feed).code.length == 0) revert InvalidFeed();
-        feedOf[asset] = feed;
-        emit FeedSet(asset, address(feed));
-    }
-
-    /// @notice Hanya berlaku untuk prediksi berikutnya; prediksi yang sudah di-commit memakai snapshot-nya.
+    /// @notice Applies to later predictions only; committed ones keep their snapshot.
     function setMinMoveBps(uint16 newMinMoveBps) external onlyOwner {
         minMoveBps = newMinMoveBps;
         emit MinMoveBpsSet(newMinMoveBps);
@@ -127,8 +118,11 @@ contract ElysiaLedger is Ownable2Step {
 
     // ----------------------------------------------------------- commit/reveal
 
-    function commit(bytes32 hash) external onlyAgent returns (uint256 id) {
+    /// @notice `horizon` must equal the one inside `hash`, otherwise the prediction can never be revealed.
+    function commit(bytes32 hash, uint32 horizon) external onlyAgent returns (uint256 id) {
         if (hash == bytes32(0)) revert ZeroHash();
+        // Whole hours only, so the two candles are always exactly `horizon` apart.
+        if (horizon < MIN_HORIZON || horizon > MAX_HORIZON || horizon % CANDLE_INTERVAL != 0) revert InvalidHorizon();
         if (hashUsed[hash]) revert HashAlreadyCommitted();
         hashUsed[hash] = true;
 
@@ -137,73 +131,64 @@ contract ElysiaLedger is Ownable2Step {
         p.hash = hash;
         p.committedAt = uint64(block.timestamp);
         p.minMoveBps = minMoveBps;
-        emit Committed(id, hash, uint64(block.timestamp));
+        p.horizon = horizon;
+        emit Committed(id, hash, uint64(block.timestamp), horizon);
     }
 
-    function reveal(
-        uint256 id,
-        string calldata text,
-        address asset,
-        uint8 direction,
-        uint32 horizon,
-        bytes32 salt,
-        uint80 startRoundId,
-        uint80 endRoundId
-    ) external onlyAgent {
+    function reveal(uint256 id, string calldata text, uint8 direction, bytes32 salt, uint64 startPrice, uint64 endPrice)
+        external
+        onlyAgent
+    {
         Prediction storage p = _predictions[id];
         if (p.committedAt == 0) revert UnknownPrediction();
         if (p.revealed) revert AlreadyRevealed();
+        uint32 horizon = p.horizon;
         if (computeHash(text, asset, direction, horizon, salt) != p.hash) revert HashMismatch();
         if (direction != UP && direction != DOWN) revert InvalidDirection();
-        if (horizon < MIN_HORIZON || horizon > MAX_HORIZON) revert InvalidHorizon();
+        if (startPrice == 0 || endPrice == 0) revert InvalidPrice();
 
-        uint256 maturity = uint256(p.committedAt) + horizon;
-        if (block.timestamp < maturity) revert NotMatured();
+        (uint64 startAt, uint64 endAt) = candleTimes(p.committedAt, horizon);
+        if (block.timestamp < endAt) revert NotMatured();
+        if (block.timestamp > uint256(endAt) + REVEAL_WINDOW) revert RevealExpired();
 
-        AggregatorV3Interface feed = feedOf[asset];
-        if (address(feed) == address(0)) revert NoFeed();
-
-        (int256 startPrice, uint256 startAt) = _verifyStart(feed, startRoundId, p.committedAt);
-        (int256 endPrice, uint256 endAt) = _verifyEnd(feed, endRoundId, maturity);
-
-        // startAt <= committedAt dan endAt >= maturity sudah dijamin oleh verifikasi round, jadi tidak ada underflow.
-        bool voided = uint256(p.committedAt) - startAt > MAX_START_AGE || endAt - maturity > MAX_END_LAG;
-
-        int256 ret = ((endPrice - startPrice) * 10_000) / startPrice;
+        int256 start = int256(uint256(startPrice));
+        int256 ret = ((int256(uint256(endPrice)) - start) * 10_000) / start;
         int256 minMove = int256(uint256(p.minMoveBps));
-        bool won = !voided && (direction == UP ? (ret > 0 && ret >= minMove) : (ret < 0 && -ret >= minMove));
+        // Direction comes from the prices themselves: `ret` truncates moves below 1 bps to zero.
+        bool won =
+            direction == UP ? (endPrice > startPrice && ret >= minMove) : (endPrice < startPrice && -ret >= minMove);
 
         p.revealed = true;
         p.won = won;
         p.direction = direction;
-        p.horizon = horizon;
-        p.asset = asset;
         p.startPrice = startPrice;
         p.endPrice = endPrice;
         p.returnBps = ret;
-        p.voided = voided;
 
         revealCount++;
-        if (voided) {
-            voidCount++;
-        } else {
-            if (won) winCount++;
-            sumReturnBps += direction == UP ? ret : -ret;
-        }
+        if (won) winCount++;
+        sumReturnBps += direction == UP ? ret : -ret;
 
         emit Revealed(
-            id, text, asset, direction, horizon, salt, startRoundId, endRoundId, startPrice, endPrice, ret, won, voided
+            id, text, asset, direction, horizon, salt, startAt, endAt, startPrice, endPrice, ret, p.minMoveBps, won
         );
     }
 
     // ------------------------------------------------------------------ views
 
-    function computeHash(string calldata text, address asset, uint8 direction, uint32 horizon, bytes32 salt)
+    /// @notice Open times of the two candles that price a prediction: the first hour boundary strictly after the commit,
+    ///         and the first hour boundary strictly after commit + horizon.
+    function candleTimes(uint64 committedAt, uint32 horizon) public pure returns (uint64 startAt, uint64 endAt) {
+        startAt = _nextCandle(committedAt);
+        endAt = _nextCandle(committedAt + horizon);
+    }
+
+    function computeHash(string calldata text, address asset_, uint8 direction, uint32 horizon, bytes32 salt)
         public
         pure
         returns (bytes32)
     {
-        return keccak256(abi.encode(text, asset, direction, horizon, salt));
+        return keccak256(abi.encode(text, asset_, direction, horizon, salt));
     }
 
     function getPrediction(uint256 id) external view returns (Prediction memory) {
@@ -211,72 +196,7 @@ contract ElysiaLedger is Ownable2Step {
         return _predictions[id];
     }
 
-    // --------------------------------------------------------------- internals
-
-    /// Round awal harus: ada, diperbarui <= waktu commit, dan round berikutnya (jika ada) setelah waktu commit.
-    function _verifyStart(AggregatorV3Interface feed, uint80 roundId, uint64 committedAt)
-        internal
-        view
-        returns (int256, uint256)
-    {
-        (int256 price, uint256 updatedAt, bool ok) = _round(feed, roundId);
-        if (!ok || price <= 0 || updatedAt > committedAt) revert InvalidStartRound();
-        (, uint256 nextAt, bool nextOk) = _round(feed, roundId + 1);
-        if (nextOk && nextAt <= committedAt) revert InvalidStartRound();
-        if (!nextOk) {
-            // Chainlink proxy round ids are (phaseId << 64) | aggregatorRound. If roundId was the last round of its
-            // phase, its successor is the first round (1) of the next phase, so check that one too.
-            uint80 nextPhaseFirst = (((roundId >> 64) + 1) << 64) | 1;
-            (, uint256 phaseAt, bool phaseOk) = _round(feed, nextPhaseFirst);
-            if (phaseOk && phaseAt <= committedAt) revert InvalidStartRound();
-        }
-        return (price, updatedAt);
-    }
-
-    /// Round akhir harus: ada, diperbarui >= jatuh tempo, dan round sebelumnya (jika ada) sebelum jatuh tempo.
-    function _verifyEnd(AggregatorV3Interface feed, uint80 roundId, uint256 maturity)
-        internal
-        view
-        returns (int256, uint256)
-    {
-        (int256 price, uint256 updatedAt, bool ok) = _round(feed, roundId);
-        if (!ok || price <= 0 || updatedAt < maturity) revert InvalidEndRound();
-        if (uint64(roundId) > 1) {
-            (, uint256 prevAt, bool prevOk) = _round(feed, roundId - 1);
-            if (prevOk && prevAt >= maturity) revert InvalidEndRound();
-        } else if (uint64(roundId) == 1 && (roundId >> 64) > 1) {
-            _verifyPreviousPhase(feed, uint16(roundId >> 64) - 1, maturity);
-        }
-        return (price, updatedAt);
-    }
-
-    /// The end round is the first round of a new phase, so its predecessor lives in the previous phase aggregator.
-    /// That aggregator's latest round must be before maturity. Fails closed when the proxy cannot answer.
-    function _verifyPreviousPhase(AggregatorV3Interface feed, uint16 previousPhase, uint256 maturity) internal view {
-        address aggregator;
-        try IPhaseProxy(address(feed)).phaseAggregators(previousPhase) returns (address a) {
-            aggregator = a;
-        } catch {
-            revert InvalidEndRound();
-        }
-        if (aggregator == address(0)) revert InvalidEndRound();
-        try AggregatorV3Interface(aggregator).latestRoundData() returns (uint80, int256, uint256, uint256 updatedAt, uint80) {
-            if (updatedAt >= maturity) revert InvalidEndRound();
-        } catch {
-            revert InvalidEndRound();
-        }
-    }
-
-    function _round(AggregatorV3Interface feed, uint80 roundId)
-        internal
-        view
-        returns (int256 price, uint256 updatedAt, bool ok)
-    {
-        try feed.getRoundData(roundId) returns (uint80, int256 answer, uint256, uint256 upd, uint80) {
-            if (upd == 0) return (0, 0, false);
-            return (answer, upd, true);
-        } catch {
-            return (0, 0, false);
-        }
+    function _nextCandle(uint64 time) private pure returns (uint64) {
+        return (time / CANDLE_INTERVAL + 1) * CANDLE_INTERVAL;
     }
 }
