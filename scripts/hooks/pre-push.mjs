@@ -20,7 +20,7 @@ const run = (label, cmd, args, opts = {}) => {
   if (r.status !== 0) fail(`"${label}" failed.`)
 }
 
-// 1. Destination: only the ELYSIA origin, only main.
+// 1. Destination: only the ELYSIA origin, only the allowed branches.
 const [, , remoteName, remoteUrl] = process.argv
 const configured = git('config', '--get', 'remote.origin.url').stdout.trim()
 if (remoteName !== 'origin') fail(`the remote must be "origin" (got "${remoteName}").`)
@@ -29,8 +29,9 @@ if (!ORIGIN_RE.test(configured) || remoteUrl !== configured) fail('origin does n
 const updates = readFileSync(0, 'utf8').split('\n').filter(Boolean)
 for (const line of updates) {
   const [localRef, localSha, remoteRef, remoteSha] = line.split(' ')
-  const allowedPair = (localRef === 'refs/heads/main' && remoteRef === 'refs/heads/main') || (localRef === 'refs/heads/dev-rh' && remoteRef === 'refs/heads/dev-rh')
-  if (!allowedPair) fail(`only "main -> main" and "dev-rh -> dev-rh" can be pushed (got ${localRef} -> ${remoteRef}).`)
+  // A branch may only be pushed to its namesake: no cross-branch pushes.
+  const allowedPair = localRef === remoteRef && ['main', 'dev-rh', 'dev-elysium'].some((b) => localRef === `refs/heads/${b}`)
+  if (!allowedPair) fail(`only main, dev-rh and dev-elysium can be pushed, each to its own name (got ${localRef} -> ${remoteRef}).`)
   if (ZERO.test(localSha)) fail('deleting a remote branch is not allowed.')
   // 2. No force pushes: the remote tip must be an ancestor of what is pushed.
   if (!ZERO.test(remoteSha)) {

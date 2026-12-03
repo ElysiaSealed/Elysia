@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, dev-rh]
+    branches: [main, dev-rh, dev-elysium]
   pull_request:
-    branches: [main, dev-rh]
+    branches: [main, dev-rh, dev-elysium]
 
 permissions:
   contents: read
