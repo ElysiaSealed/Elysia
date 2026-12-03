@@ -14,7 +14,7 @@ import { createHyperliquidCandles } from './candles'
 import { createLedgerClient } from './ledger'
 import { dispatchProAlerts, pollTelegram } from './pro'
 import { TelegramApi, TelegramBot } from './telegram'
-import { OpenAiCompatibleLlm, pricingFromEnv } from './llm'
+import { DEFAULT_LLM_MODELS, OpenAiCompatibleLlm, pricingFromEnv } from './llm'
 import { checkDatabaseSize, DEFAULT_RETENTION, pruneOldData } from './retention'
 import { MAINNET_ORACLE_ASSETS, createFeedHistory, createFeedReader } from './oracle'
 import { createDexClient, makeDexSource } from './dex'
@@ -28,7 +28,7 @@ const env = z
     DATABASE_URL: z.string().min(1),
     /** Optional: Elysium (99901) and Robinhood Chain mainnet (4663) default to their configured RPC; any other chain needs it explicitly. An empty value is invalid. */
     RPC_URL: z.string().url().optional(),
-    CHAIN_ID: z.coerce.number().int().default(CHAINS.mainnet.id),
+    CHAIN_ID: z.coerce.number().int().default(CHAINS.elysium.id),
     PREIMAGE_KEY: optionalEncKey,
     ELYSIA_LEDGER_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
     AGENT_PRIVATE_KEY: optionalPrivateKey,
@@ -68,8 +68,8 @@ const env = z
     TELEGRAM_CHAT_ID: z.string().optional(),
     LLM_API_KEY: z.string().optional(),
     LLM_BASE_URL: z.string().url().optional(),
-    LLM_MODEL_SMALL: z.string().default('mimo-v2.6-flash'),
-    LLM_MODEL_LARGE: z.string().default('mimo-v2.6-pro'),
+    LLM_MODEL_SMALL: z.string().default(DEFAULT_LLM_MODELS.small),
+    LLM_MODEL_LARGE: z.string().default(DEFAULT_LLM_MODELS.large),
     DAILY_PREDICTION_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(9),
     /** Daily Stock Token summary and Pons report: earliest UTC hour they are created (approval queue, no on-chain commit). */
     DAILY_SUMMARY_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(13),

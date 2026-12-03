@@ -55,11 +55,11 @@ export interface AppConfig {
   db: Db
   /** Blockscout base URL, no trailing slash (e.g. https://explorer.testnet.chain.robinhood.com). */
   explorerUrl: string
-  /** Explorer tx path separator. Default: '/tx/'. */
+  /** Explorer tx path separator. Default: Elysium's '/transaction/'. */
   explorerTxPath?: string
-  /** Chain ID this service serves (for ?chain= validation and responses). Default: Robinhood Chain mainnet (4663). */
+  /** Chain ID this service serves (for ?chain= validation and responses). Default: Elysium mainnet (99901). */
   chainId?: number
-  /** Slug chain API. Default: slug of Robinhood Chain ('robinhood'). */
+  /** Slug chain API. Default: slug of the chain ID above ('elysium'). */
   chainSlugValue?: string
   /** Blockscout base for Pons token addresses (the indexer reads mainnet while explorerUrl may be testnet). Default: explorerUrl. */
   tokenExplorerUrl?: string
@@ -124,10 +124,10 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
   const fixedCache = createTtlCache(baseCacheMs * 30, () => now().getTime())
   // Third-party lookups for Ask: short fixed TTL so repeated requests do not burn DexScreener/Blockscout quota.
   const externalCache = createTtlCache(60_000, () => now().getTime())
-  const txPath = (cfg.explorerTxPath ?? '/tx/')
+  const txPath = cfg.explorerTxPath ?? CHAINS.elysium.explorerTxPath
   const tx = (hash: string) => `${cfg.explorerUrl}${txPath}${hash}`
-  // The service serves one chain, Robinhood Chain mainnet, unless overridden.
-  const serviceChainId = cfg.chainId ?? CHAINS.mainnet.id
+  // The service serves one chain, Elysium mainnet, unless overridden.
+  const serviceChainId = cfg.chainId ?? CHAINS.elysium.id
   const serviceChainSlug = cfg.chainSlugValue ?? chainSlug(serviceChainId)
 
   if (cfg.webOrigin) void app.register(cors, { origin: cfg.webOrigin.split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean), methods: ['GET', 'POST'], allowedHeaders: ['content-type', 'x-api-key', 'authorization', 'last-event-id'] })

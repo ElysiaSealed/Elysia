@@ -113,7 +113,7 @@ describe.skipIf(!dbUp)('public API', () => {
       const body = proofResponseSchema.parse((await get('/proof')).json())
       expect(body.current?.day).toBe(4)
       expect(body.stats.pending).toBe(1)
-      expect(body.current?.prediction.commitTxUrl).toBe(`${EXPLORER}/tx/${body.current?.prediction.commitTxHash}`)
+      expect(body.current?.prediction.commitTxUrl).toBe(`${EXPLORER}/transaction/${body.current?.prediction.commitTxHash}`)
     })
 
     it('the day is capped at the horizon', async () => {
@@ -153,7 +153,7 @@ describe.skipIf(!dbUp)('public API', () => {
       expect(res.statusCode).toBe(200)
       const p = predictionResponseSchema.parse(res.json())
       expect(p.id).toBe(7)
-      expect(p.revealed?.revealTxUrl).toBe(`${EXPLORER}/tx/${h(3007)}`)
+      expect(p.revealed?.revealTxUrl).toBe(`${EXPLORER}/transaction/${h(3007)}`)
     })
 
     it('404 for a missing id and for a draft', async () => {
@@ -262,7 +262,7 @@ describe.skipIf(!dbUp)('public API', () => {
       expect(body.totalBurned).toEqual({ raw: '2501500000000000000000', decimals: 18, formatted: '2501.5' })
       expect(body.burns.map((b) => b.txHash)).toEqual([h(2), h(1)])
       expect(body.burns[0]!.amount.formatted).toBe('2500')
-      expect(body.burns[0]!.txUrl).toBe(`${EXPLORER}/tx/${h(2)}`)
+      expect(body.burns[0]!.txUrl).toBe(`${EXPLORER}/transaction/${h(2)}`)
     })
   })
 
@@ -368,7 +368,7 @@ describe.skipIf(!dbUp)('public API', () => {
   })
 
   it('GET /healthz: built-in default chain; explicit config is passed through', async () => {
-    expect((await get('/healthz')).json()).toEqual({ ok: true, chainId: 4663, chain: 'robinhood' })
+    expect((await get('/healthz')).json()).toEqual({ ok: true, chainId: 99901, chain: 'elysium' })
     const custom = buildApp({ db, explorerUrl: EXPLORER, chainId: 46630, chainSlugValue: 'custom', now: () => NOW })
     expect((await custom.inject({ method: 'GET', url: '/healthz' })).json()).toEqual({ ok: true, chainId: 46630, chain: 'custom' })
   })

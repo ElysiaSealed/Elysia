@@ -49,11 +49,11 @@ const env = z
     /** Legacy holder benefit RPC. No default (was Robinhood); the holder benefit needs it set explicitly. */
     HOLDER_RPC_URL: z.string().url().optional(),
     SESSION_TTL_HOURS: z.coerce.number().int().min(1).default(24),
-    EXPLORER_URL: z.string().url().default(CHAINS.mainnet.explorer),
-    /** Explorer transaction path; '/tx/' for Robinhood Chain. */
-    EXPLORER_TX_PATH: z.string().default(CHAINS.mainnet.explorerTxPath),
-    /** Chain ID this service serves (for ?chain= validation). Default: Robinhood mainnet. */
-    CHAIN_ID: z.coerce.number().int().default(CHAINS.mainnet.id),
+    EXPLORER_URL: z.string().url().default(CHAINS.elysium.explorer),
+    /** Explorer transaction path; '/transaction/' on Elysium. */
+    EXPLORER_TX_PATH: z.string().default(CHAINS.elysium.explorerTxPath),
+    /** Chain ID this service serves (for ?chain= validation). Default: Elysium mainnet. */
+    CHAIN_ID: z.coerce.number().int().default(CHAINS.elysium.id),
     /** Explorer for Pons token links: indexed tokens are on mainnet, so the default is mainnet (not EXPLORER_URL). */
     TOKEN_EXPLORER_URL: z.string().url().optional(),
     /** JSON: {"0xalamat": "NVDA"} */
@@ -126,7 +126,7 @@ const app = buildApp({
   explorerTxPath: env.EXPLORER_TX_PATH.startsWith('/') ? env.EXPLORER_TX_PATH : `/${env.EXPLORER_TX_PATH}`,
   chainId: env.CHAIN_ID,
   chainSlugValue: chainSlug(env.CHAIN_ID),
-  // Without TOKEN_EXPLORER_URL, token links fall back to EXPLORER_URL (Robinhood Chain mainnet by default).
+  // Without TOKEN_EXPLORER_URL, token links fall back to EXPLORER_URL (Elysium mainnet by default).
   ...(env.TOKEN_EXPLORER_URL ? { tokenExplorerUrl: env.TOKEN_EXPLORER_URL.replace(/\/$/, '') } : {}),
   webOrigin: env.WEB_ORIGIN,
   leaderboardMinScored: env.LEADERBOARD_MIN_SCORED,

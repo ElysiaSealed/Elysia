@@ -8,8 +8,8 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1),
     /** No value: use the RPC of the selected chain (CHAINS[CHAIN_ENV].rpc). */
     RPC_URL: z.string().url().optional(),
-    /** Default: Robinhood Chain mainnet (4663). The testnet is selectable only explicitly. */
-    CHAIN_ENV: z.enum(['testnet', 'mainnet', 'elysium']).default('mainnet'),
+    /** Default: Elysium mainnet (99901). The Robinhood chains are selectable only explicitly. */
+    CHAIN_ENV: z.enum(['testnet', 'mainnet', 'elysium']).default('elysium'),
     PONS_FACTORY: z.string().optional(),
     /** First block when there is no cursor. Empty = start at the chain head (no backfill). */
     INDEXER_START_BLOCK: z.coerce.bigint().optional(),

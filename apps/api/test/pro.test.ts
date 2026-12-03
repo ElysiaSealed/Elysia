@@ -183,7 +183,7 @@ describe.skipIf(!dbUp)('Elysia Pro: subscription', () => {
     expect(r.statusCode).toBe(200)
     const body = proSubscribeResponseSchema.parse(r.json())
     expect(body).toMatchObject({ active: true, addedDays: 30, expiresAt: new Date(NOW.getTime() + 30 * DAY).toISOString() })
-    expect(body.paymentTxUrl).toBe(`https://explorer.example.test/tx/${h(10)}`)
+    expect(body.paymentTxUrl).toBe(`https://explorer.example.test/transaction/${h(10)}`)
 
     const me = meResponseSchema.parse((await app.inject({ method: 'GET', url: '/me', headers: bearer(t) })).json())
     expect(me.pro).toEqual({ active: true, expiresAt: body.expiresAt, telegramLinked: false })

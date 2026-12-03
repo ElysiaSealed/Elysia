@@ -33,22 +33,24 @@ export interface LlmPricing {
   outPerMTokUsdMicros: bigint
 }
 
+/** Default models (Google Gemini through its OpenAI-compatible endpoint, LLM_BASE_URL). Override with LLM_MODEL_*. */
+export const DEFAULT_LLM_MODELS: Record<ModelTier, string> = { small: 'gemini-3.5-flash-lite', large: 'gemini-3.8-flash' }
+
 /**
- * PROVISIONAL MiMo v2.6 prices (USD per 1 million tokens, in USD micro). Source: third-party aggregators (OpenRouter and
- * price articles, 2026-10-31), NOT Xiaomi's official price page, and cache-hit prices are ignored: recorded cost is an upper
- * bound. Override with the LLM_PRICE_* env variables once the official price (or a real bill) is known.
+ * Default prices of those models (USD per 1 million tokens, in USD micro), used only for the recorded cost. Not read from the
+ * provider: override with the LLM_PRICE_* env variables when the price changes.
  */
-export const MIMO_V26_PRICING: Record<ModelTier, LlmPricing> = {
-  small: { inPerMTokUsdMicros: 140_000n, outPerMTokUsdMicros: 280_000n }, // mimo-v2.6-flash: $0,14 / $0,28
-  large: { inPerMTokUsdMicros: 435_000n, outPerMTokUsdMicros: 870_000n }, // mimo-v2.6-pro: $0,435 / $0,87
+export const DEFAULT_LLM_PRICING: Record<ModelTier, LlmPricing> = {
+  small: { inPerMTokUsdMicros: 300_000n, outPerMTokUsdMicros: 2_500_000n }, // $0.30 / $2.50
+  large: { inPerMTokUsdMicros: 750_000n, outPerMTokUsdMicros: 3_750_000n }, // $0.75 / $3.75
 }
 
 const priceEnv = z.coerce.bigint().nonnegative().optional()
 
-/** Price per tier from env (USD micro per 1 million tokens); anything unset uses MIMO_V26_PRICING. */
+/** Price per tier from env (USD micro per 1 million tokens); anything unset uses DEFAULT_LLM_PRICING. */
 export function pricingFromEnv(env: Record<string, string | undefined>): Record<ModelTier, LlmPricing> {
   const pick = (name: string, fallback: bigint) => priceEnv.parse(env[name] || undefined) ?? fallback
-  const d = MIMO_V26_PRICING
+  const d = DEFAULT_LLM_PRICING
   return {
     small: {
       inPerMTokUsdMicros: pick('LLM_PRICE_SMALL_IN_USD_MICROS', d.small.inPerMTokUsdMicros),
@@ -129,8 +131,8 @@ export function llmFromEnv(env: Record<string, string | undefined>): OpenAiCompa
   return new OpenAiCompatibleLlm({
     baseUrl: env.LLM_BASE_URL,
     apiKey: env.LLM_API_KEY,
-    modelSmall: env.LLM_MODEL_SMALL ?? 'mimo-v2.6-flash',
-    modelLarge: env.LLM_MODEL_LARGE ?? 'mimo-v2.6-pro',
+    modelSmall: env.LLM_MODEL_SMALL ?? DEFAULT_LLM_MODELS.small,
+    modelLarge: env.LLM_MODEL_LARGE ?? DEFAULT_LLM_MODELS.large,
     pricing: pricingFromEnv(env),
   })
 }

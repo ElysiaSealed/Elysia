@@ -31,6 +31,6 @@ describe('buildPricingResponse', () => {
 
   it('names USDC when the payment network is Elysium', () => {
     expect(buildPricingResponse({ ...DEFAULT_PRICING, currency: 'USDC' }, false).currency).toBe('USDC')
-    expect(buildPricingResponse(DEFAULT_PRICING, false).currency).toBe('USDG')
+    expect(buildPricingResponse(DEFAULT_PRICING, false).currency).toBe('USDC')
   })
 })
