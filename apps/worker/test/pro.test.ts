@@ -111,7 +111,7 @@ describe.skipIf(!dbUp)('dispatchProAlerts', () => {
     const s = new FakeSender()
     const r = await dispatchProAlerts(db, s, NOW)
     expect(r).toEqual({ alerts: 1, sent: 1, failed: 0, skippedPublic: 0 })
-    expect(s.sent).toEqual([{ chatId: '111', text: 'Alert body.\n\nPublic on X around 12:15 UTC.' }])
+    expect(s.sent).toEqual([{ chatId: '111', text: 'Alert body.\n\nPublic post around 12:15 UTC.' }])
   })
 
   it('the alert is held until 15 minutes before the public time (queue slot), only then sent', async () => {

@@ -7,7 +7,7 @@ const BATCH = 20
 const OFFSET_KEY = 'telegram_offset' // Telegram update cursor, stored in indexer_state (lastBlock = next offset)
 
 const hhmm = (d: Date) => `${d.toISOString().slice(11, 16)} UTC`
-export const alertText = (content: string, publicAt: Date | null) => (publicAt ? `${content}\n\nPublic on X around ${hhmm(publicAt)}.` : content)
+export const alertText = (content: string, publicAt: Date | null) => (publicAt ? `${content}\n\nPublic post around ${hhmm(publicAt)}.` : content)
 
 export interface DispatchResult {
   alerts: number
@@ -102,7 +102,7 @@ export async function handleTelegramUpdate(db: Db, sender: ChatSender, update: T
       .values({ address: row.address, chatId })
       .onConflictDoUpdate({ target: telegramLinks.address, set: { chatId, linkedAt: now } })
   })
-  await sender.sendMessage(chatId, 'Connected. You will get Elysia Pro alerts here, ahead of the public post on X. Send /stop to disconnect.')
+  await sender.sendMessage(chatId, 'Connected. You will get Elysia Pro alerts here, ahead of the public post. Send /stop to disconnect.')
 }
 
 /** One long polling round. The cursor is saved after an update is processed; a failing update is skipped (does not block the queue). */
