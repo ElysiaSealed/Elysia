@@ -1,6 +1,6 @@
 # ElysiaLedger contract notes (Elysium)
 
-Source: [`contracts/src/ElysiaLedger.sol`](../contracts/src/ElysiaLedger.sol). Tests: [`contracts/test/`](../contracts/test/). **Not deployed on Elysium yet.**
+Source: [`contracts/src/ElysiaLedger.sol`](../contracts/src/ElysiaLedger.sol). Tests: [`contracts/test/`](../contracts/test/). **Deployed on Elysium** (block 16,077,218): see [smart_contract.md](../contracts/smart_contract.md).
 
 ## Purpose
 
@@ -28,7 +28,7 @@ Prove what ELYSIA predicted and when, for one asset (HYPE), on a chain without a
 
 `commit(hash, horizon)` rejects a zero hash, a reused hash and an invalid horizon. It stores the time and the current `minMoveBps`.
 
-`hash = keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt))`, with direction 1 = up and 2 = down. The TypeScript and Solidity implementations share test vectors in [`packages/shared/test-vectors/`](../packages/shared/test-vectors/). The horizon must match the one inside the hash, or the call can never be revealed.
+`hash = keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt))`, with direction 1 = up and 2 = down. The TypeScript implementation is tested against the vectors in [`packages/shared/test-vectors/`](../packages/shared/test-vectors/); the Solidity tests do not read them yet. The horizon must match the one inside the hash, or the call can never be revealed.
 
 ## Reveal and scoring
 
@@ -47,7 +47,7 @@ Prove what ELYSIA predicted and when, for one asset (HYPE), on a chain without a
 
 The contract does **not** verify prices. The agent supplies them, and a wrong value cannot be corrected on-chain. Anyone can compare `startPrice` and `endPrice` in the `Revealed` event with the opening price of the Hyperliquid HYPE perpetual 1-hour candle at `startAt` and `endAt`. The public candle API keeps the latest 5,000 candles.
 
-The agent also chooses when to commit and whether to reveal. Unrevealed calls remain visible: compare `revealCount` with `commitCount`. `winCount` and `sumReturnBps` cover revealed calls only.
+The agent also chooses when to commit, the horizon and whether to reveal. One call a day with a 24-hour horizon is how the worker behaves; the contract does not enforce it, so it would accept several calls at once, including opposite ones. `winCount` and `sumReturnBps` mix all horizons. Unrevealed calls remain visible: compare `revealCount` with `commitCount`. `winCount` and `sumReturnBps` cover revealed calls only.
 
 ## Not covered
 

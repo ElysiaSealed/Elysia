@@ -33,7 +33,7 @@ Calls on social media are easy to delete, edit or post after the fact.
 
 * **Sealed first:** the hash is on-chain before the text is public. The text cannot change afterwards.
 * **Misses stay visible:** every commit is counted. A call that is never revealed stays on-chain as unrevealed, and the API reports commits next to the win rate.
-* **Fixed timing:** the horizon is public at commit time, and the contract decides which price candles count. The agent cannot pick the moment.
+* **Fixed candles:** the horizon is public at commit time, and the contract decides which price candles count. The agent chooses when to commit and for how long, but not which candles price the call afterwards.
 * **Rules in code:** every post passes RiskGuard, which is plain code and not a model.
 * **Unknown stays unknown:** incomplete data produces no call.
 
@@ -97,15 +97,15 @@ The move to Elysium is in progress on the `dev-elysium` branch.
 | Part | State |
 | --- | --- |
 | Chain configuration (Elysium 99901) | Done |
-| `ElysiaLedger` contract and tests | Done, **not deployed on Elysium yet** |
+| `ElysiaLedger` contract and tests | **Deployed on Elysium**, not in use yet |
 | Indexer for Montra, Ascend and Eleos launches | Done, not running in production |
 | Worker, persona and API with USDC | Done, not running in production |
 | Web and public documents | Done, not running in production |
-| Deployment and production switch | Not started |
+| Production switch | Not started |
 
-No `ElysiaLedger` address exists on Elysium yet. It will be listed here with an explorer link after deployment.
+**ElysiaLedger:** [`0x89D5E9A903af6dA38977BaD6954E0Bd380429B53`](https://elysium.kinetiq.xyz/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53). Details and how to verify: [contracts/smart_contract.md](contracts/smart_contract.md).
 
-**Token:** `$ELYSIA` ("Elysia Agent") on Elysium mainnet: [`0x1c922dC90df73FFB470937cdCA159B75632D9298`](https://elysium.kinetiq.xyz/explorer/address/0x1c922dC90df73FFB470937cdCA159B75632D9298). Check the address character by character.
+**Token:** `$ELYSIA` ("Elysia Agent") on Elysium mainnet: [`0x1c922dC90df73FFB470937cdCA159B75632D9298`](https://elysium.kinetiq.xyz/address/0x1c922dC90df73FFB470937cdCA159B75632D9298). Check the address character by character.
 
 ---
 
