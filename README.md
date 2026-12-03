@@ -92,16 +92,16 @@ The `o` field is the opening price. That API keeps the latest 5,000 candles, abo
 
 ## Status
 
-The move to Elysium is in progress on the `dev-elysium` branch.
+The move to Elysium is in progress on the `dev-elysium` branch. State as of 3 Dec 2026:
 
 | Part | State |
 | --- | --- |
 | Chain configuration (Elysium 99901) | Done |
-| `ElysiaLedger` contract and tests | **Deployed on Elysium**, not in use yet |
-| Indexer for Montra, Ascend and Eleos launches | Done, not running in production |
-| Worker, persona and API with USDC | Done, not running in production |
-| Web and public documents | Done, not running in production |
-| Production switch | Not started |
+| `ElysiaLedger` contract and tests | **Deployed on Elysium**, first call committed |
+| Indexer for Montra, Ascend and Eleos launches | Running |
+| Worker and API | Running; posts go to Telegram, X is off, paid features are closed |
+| Web | Done, not deployed: the public site still shows the earlier Robinhood Chain version |
+| First reveal | Due from 4 Dec 2026, 10:00 UTC |
 
 **ElysiaLedger:** [`0x89D5E9A903af6dA38977BaD6954E0Bd380429B53`](https://elysium.kinetiq.xyz/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53). Details and how to verify: [contracts/smart_contract.md](contracts/smart_contract.md).
 

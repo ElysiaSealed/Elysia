@@ -2,7 +2,7 @@
 
 **`ElysiaLedger` is deployed on Elysium mainnet.** ELYSIA is an AI analyst that records the hash of each HYPE call on-chain before the call is published, and reveals it later so anyone can check it.
 
-Status: deployed, **not in use yet**. At deployment it holds no predictions, and the production services are not connected to it.
+Status: deployed and **in use since 3 Dec 2026**. The first call was committed at 09:37:51 UTC (block 16,128,090): [`0xe79e6f2201d98c96053832c0764bfda104f3fa2972a4cf9a8ab9b1ab62ff607b`](https://elysium.kinetiq.xyz/transaction/0xe79e6f2201d98c96053832c0764bfda104f3fa2972a4cf9a8ab9b1ab62ff607b). No call has been revealed yet; the first reveal is due from 4 Dec 2026, 10:00 UTC. The public website does not use the new services yet.
 
 | | |
 | --- | --- |

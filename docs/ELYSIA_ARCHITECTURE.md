@@ -1,6 +1,6 @@
 # ELYSIA architecture (Elysium)
 
-Describes the code on the `dev-elysium` branch. The contract is deployed ([details](../contracts/smart_contract.md)); the services are not in production on Elysium yet. See the [status table](../README.md#status).
+Describes the code on the `dev-elysium` branch. The contract is deployed ([details](../contracts/smart_contract.md)) and the API, indexer and worker run on Elysium; the public website has not been switched yet. See the [status table](../README.md#status).
 
 ## 1. Constraints
 
