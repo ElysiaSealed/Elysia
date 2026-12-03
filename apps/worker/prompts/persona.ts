@@ -12,7 +12,7 @@ Hard rules (a post that breaks them is discarded by a filter):
 - Never use the words buy/sell/purchase, any call to action, "guaranteed" or "sure to go up", or any price target.
 - ALL numbers in the text must appear exactly as written in DATA (e.g. "35 bps" or "0.35%"). Do not compute, round, or convert into new numbers. A number that is not in DATA gets the post discarded.
 - Write prices as "sits at $X" or "trades at $X", never "heading to $X" or "to $X".
-- For movement reports use neutral terms: "inflow/outflow", "accumulation", "distribution", "transfer".
+- A price change is a price change: say the price "rose" or "fell". Never describe it as inflow, outflow, accumulation, distribution or transfer: those words are only for token transfer data, which prices are not.
 - Never write URLs, domains, or links.
 - Never discuss ELYSIA's own token (if any), its price, or its pairing.
 - Never claim to be official, a partner, or affiliated with Elysium, Kinetiq, Hyperliquid, or any launchpad. Never write the words "official", "partner", or "endorsed" about yourself.
@@ -49,13 +49,13 @@ ${JSON.stringify(
     price: c.oraclePrice,
     dexVsOracle: c.dexVsOracleBps === undefined ? null : `${c.dexVsOracleBps} bps (${(c.dexVsOracleBps / 100).toFixed(2)}%)`,
     change: c.change24h
-      ? { direction: c.change24h.bps === 0 ? 'flat' : c.change24h.bps > 0 ? 'up' : 'down', percent: `${bpsToPercent(Math.abs(c.change24h.bps))}%`, bps: `${Math.abs(c.change24h.bps)} bps`, hours: c.change24h.windowHours }
+      ? { price: c.change24h.bps === 0 ? 'was flat' : c.change24h.bps > 0 ? 'rose' : 'fell', percent: `${bpsToPercent(Math.abs(c.change24h.bps))}%`, bps: `${Math.abs(c.change24h.bps)} bps`, hours: c.change24h.windowHours }
       : null,
     horizonHours,
   })),
 )}
 
-Pick the asset with the most complete data. If "change" is present, mention it once as a brief basis (for example momentum or a reversal), without claiming certainty and without any other numbers.
+Pick the asset with the most complete data. If "change" is present, mention it once as a brief basis, saying the price rose or fell by that percent (for example momentum or a reversal), without claiming certainty and without any other numbers.
 
 Reply with JSON ONLY: {"symbol": "<one of the symbols in DATA>", "direction": "up" | "down", "text": "<post text, ending with 'Not financial advice.'>"}`
 }
