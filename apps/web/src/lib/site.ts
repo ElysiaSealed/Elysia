@@ -10,9 +10,9 @@ export const X_URL = X_HANDLE ? `https://x.com/${X_HANDLE}` : '#'
 /** ELYSIA public Telegram channel (https://t.me/ElysiaAlert), set via env. "#" until set. */
 export const TELEGRAM_URL = process.env.NEXT_PUBLIC_TELEGRAM_URL || '#'
 
-/** $ELYS contract address. Empty or malformed = ContractPill renders nothing (token not announced yet). */
+/** Official token contract address. Empty or malformed = ContractPill renders nothing. */
 const RAW_CA = process.env.NEXT_PUBLIC_ELYSIA_CA || ''
 export const ELYSIA_CA = /^0x[0-9a-fA-F]{40}$/.test(RAW_CA) ? RAW_CA : ''
 
-/** Robinhood Chain explorer page of the token. Derived from the address; NEXT_PUBLIC_ELYSIA_CA_URL overrides it. */
-export const ELYSIA_CA_URL = ELYSIA_CA ? process.env.NEXT_PUBLIC_ELYSIA_CA_URL || `https://robinhoodchain.blockscout.com/token/${ELYSIA_CA}` : ''
+/** Elysium mainnet (99901) explorer page of the token. NEXT_PUBLIC_ELYSIA_CA_URL overrides it. */
+export const ELYSIA_CA_URL = ELYSIA_CA ? process.env.NEXT_PUBLIC_ELYSIA_CA_URL || `https://elysium.kinetiq.xyz/explorer/address/${ELYSIA_CA}` : ''
