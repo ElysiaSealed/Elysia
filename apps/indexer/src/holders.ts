@@ -23,16 +23,16 @@ export interface WhaleToken {
 export interface HolderDeps {
   db: Db
   blockTime(blockNumber: bigint): Promise<Date>
-  /** Alamat (huruf kecil) yang tidak dihitung sebagai holder: nol, burn, hook, PoolManager, executor, factory. Curve per token ditambahkan otomatis. */
+  /** Addresses (lowercase) not counted as holders: zero, burn, hook, PoolManager, executor, factory. Each token's curve is added automatically. */
   excluded: ReadonlySet<string>
   highCreatorTaxBps: number
-  /** Satu holder di luar curve/pool memegang >= nilai ini (bps dari total suplai) = "Holders concentrated". */
+  /** One holder outside curve and pool with at least this share (bps of total supply) = "Holders concentrated". */
   concentratedBps: number
   whale?: {
-    /** Token yang dipantau (alamat huruf kecil). */
+    /** Watched tokens (lowercase addresses). */
     tokens: ReadonlyMap<string, WhaleToken>
     minUsd: number
-    /** Harga USD 8 desimal terbaru; null bila tidak terbaca (transfer tidak dinilai, tidak ditebak). */
+    /** Latest USD price with 8 decimals; null when unreadable (the transfer is not valued, never guessed). */
     priceE8(token: string): Promise<bigint | null>
   }
 }
@@ -45,21 +45,21 @@ export const defaultExcluded = (addrs: (string | null | undefined)[]): Set<strin
 const order = (a: TransferLog, b: TransferLog) => (a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1)
 
 /**
- * Menerapkan Transfer: (1) saldo holder token Pons + konsentrasi + red flag, (2) transfer whale token yang dipantau.
- * Bukan idempoten untuk saldo (delta): panggil di dalam transaksi yang sama dengan pembaruan kursor.
+ * Applies Transfers: (1) Pons token holder balances, concentration and red flags, (2) whale transfers of watched tokens.
+ * Not idempotent for balances (deltas): call it in the same transaction as the cursor update.
  */
 export async function applyTransfers(deps: HolderDeps, logs: TransferLog[]): Promise<{ holderTokens: number; whales: number }> {
   const { db } = deps
   const sorted = [...logs].sort(order)
 
-  // ---- saldo holder (hanya token Pons yang dikenal)
+  // ---- holder balances (known Pons tokens only)
   const tokenSet = [...new Set(sorted.map((l) => getAddress(l.token)))]
   const known = tokenSet.length ? await db.select({ address: ponsTokens.address, curve: ponsTokens.curve, creatorTaxBps: ponsTokens.creatorTaxBps }).from(ponsTokens).where(inArray(ponsTokens.address, tokenSet)) : []
   const knownSet = new Set(known.map((t) => t.address))
 
   const deltas = new Map<string, { token: string; holder: string; delta: bigint }>()
   const add = (token: string, holder: string, delta: bigint) => {
-    if (holder.toLowerCase() === zeroAddress) return // mint/burn ke alamat nol tidak dilacak
+    if (holder.toLowerCase() === zeroAddress) return // mint and burn to the zero address are not tracked
     const key = `${token}|${holder.toLowerCase()}`
     const e = deltas.get(key) ?? { token, holder: getAddress(holder), delta: 0n }
     e.delta += delta
@@ -79,10 +79,10 @@ export async function applyTransfers(deps: HolderDeps, logs: TransferLog[]): Pro
       .onConflictDoUpdate({ target: [tokenHolders.token, tokenHolders.holder], set: { balance: sql`${tokenHolders.balance} + excluded.balance` } })
   }
 
-  // ---- konsentrasi + red flag untuk token yang berubah
+  // ---- concentration and red flags for changed tokens
   const affected = new Set(rows.map((r) => r.token))
   for (const t of known.filter((k) => affected.has(k.address))) {
-    // Agregasi di Postgres: hanya satu baris yang dikirim ke indexer (bukan seluruh holder token), supaya egress kecil.
+    // Aggregated in Postgres: only one row is sent to the indexer (not every holder of the token), to keep egress small.
     const excl = [...new Set([...deps.excluded, (t.curve ?? '').toLowerCase()])].filter(Boolean)
     const [agg] = await db
       .select({
@@ -94,7 +94,7 @@ export async function applyTransfers(deps: HolderDeps, logs: TransferLog[]): Pro
       .where(eq(tokenHolders.token, t.address))
     const total = BigInt(agg?.total ?? '0')
     const top = BigInt(agg?.top ?? '0')
-    const incomplete = Number(agg?.negatives ?? 0) > 0 // riwayat tidak lengkap: jangan beri angka
+    const incomplete = Number(agg?.negatives ?? 0) > 0 // incomplete history: give no number
     const share = incomplete || total <= 0n ? null : Number((top * 10_000n) / total)
     await db
       .update(ponsTokens)
@@ -112,7 +112,7 @@ export async function applyTransfers(deps: HolderDeps, logs: TransferLog[]): Pro
       if (!prices.has(l.token)) prices.set(l.token, await deps.whale.priceE8(l.token))
       const price = prices.get(l.token)
       if (price === null || price === undefined || price <= 0n) continue
-      // usd = value / 10^dec * price / 1e8, dihitung dalam unit sen untuk menghindari float pada nilai besar
+      // usd = value / 10^dec * price / 1e8, computed in cents to avoid floats on large values
       const cents = (l.value * price * 100n) / 10n ** BigInt(w.decimals) / 100_000_000n
       if (cents < BigInt(Math.round(deps.whale.minUsd * 100))) continue
       const at = await deps.blockTime(l.blockNumber)

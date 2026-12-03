@@ -1,4 +1,4 @@
-# Daftar putih: hanya yang dibutuhkan untuk build apps/web. Rahasia (.env*) TIDAK PERNAH diunggah.
+# Allow list: only what building apps/web needs. Secrets (.env*) are NEVER uploaded.
 /*
 !apps
 !packages

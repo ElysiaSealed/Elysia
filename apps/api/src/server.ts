@@ -9,7 +9,7 @@ const env = z
   .object({
     DATABASE_URL: z.string().min(1),
     PORT: z.coerce.number().int().default(4000),
-    /** Asal web untuk CORS; beberapa dipisah koma. */
+    /** Web origin for CORS; several are comma separated. */
     WEB_ORIGIN: z.string().optional(),
     LEADERBOARD_MIN_SCORED: z.coerce.number().int().min(1).default(3),
     /** Free Ask rate limit per IP. PENDING: temporary numbers, to be evaluated. */
@@ -20,17 +20,17 @@ const env = z
     /** Trusted reverse-proxy hops (Railway etc.). 0 = ignore X-Forwarded-For (safe default; behind a proxy every client shares one IP until set). */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
     PAID_FEATURES_ENABLED: z.enum(['true', 'false']).default('false'),
-    /** Ask Elysia: penerima pembayaran USDG (default TREASURY_ADDRESS) dan harga minimum (unit terkecil, 1000000 = $1). */
+    /** Ask Elysia: USDG payment recipient (default TREASURY_ADDRESS) and minimum price (smallest unit, 1000000 = $1). */
     ASK_PAYMENT_RECIPIENT: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
     TREASURY_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
     ASK_PRICE_USDG_MICROS: z.coerce.bigint().nonnegative().default(0n),
     /** Legacy payment RPC. No default (was Robinhood); payment stays off unless PAYMENT_CHAIN_ID is set explicitly. */
     ASK_RPC_URL: z.string().url().optional(),
-    /** Jaringan pembayaran. Default mainnet (USDG resmi). 46630 hanya untuk uji dengan PAYMENT_USDG_ADDRESS = token uji. */
+    /** Payment network. 46630 is only for tests with PAYMENT_USDG_ADDRESS = a test token. */
     PAYMENT_CHAIN_ID: z.coerce.number().int().optional(),
     PAYMENT_USDG_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().or(z.literal('')),
     PAYMENT_RPC_URL: z.string().url().optional().or(z.literal('')),
-    /** Elysia Pro: penerima (default = penerima Ask Elysia), harga per periode (unit terkecil, 5000000 = $5), lama periode (hari). */
+    /** Elysia Pro: recipient (default = the Ask Elysia recipient), price per period (smallest unit, 5000000 = $5), period length (days). */
     PRO_PAYMENT_RECIPIENT: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
     PRO_PRICE_USDG_MICROS: z.coerce.bigint().positive().default(5_000_000n),
     PRO_DAYS: z.coerce.number().int().min(1).default(30),
@@ -40,9 +40,9 @@ const env = z
     SIGNALS_PRICE_USDG_MICROS: z.coerce.bigint().nonnegative().default(499_000_000n),
     SIGNALS_PERIOD_DAYS: z.coerce.number().int().min(1).default(30),
     SPONSORED_PRICE_USDG_MICROS: z.coerce.bigint().nonnegative().default(750_000_000n),
-    /** Username bot Telegram (tanpa @) untuk tautan alert Pro; kosong = tautan Telegram nonaktif. */
+    /** Telegram bot username (without @) for the Pro alert link; empty = Telegram link disabled. */
     TELEGRAM_BOT_USERNAME: z.string().regex(/^[A-Za-z0-9_]{5,32}$/).optional().or(z.literal('')),
-    /** Benefit holder $ELYS: token (ada setelah launch di Pons V2) dan ambang saldo (unit terkecil, 18 desimal). Kosong = nonaktif. */
+    /** $ELYS holder benefits: token (exists after launch) and balance threshold (smallest unit, 18 decimals). Empty = disabled. */
     ELYS_TOKEN_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().or(z.literal('')),
     HOLDER_THRESHOLD: z.coerce.bigint().positive().optional().or(z.literal('')),
     HOLDER_FREE_ASKS_PER_MONTH: z.coerce.number().int().min(0).default(3),
@@ -50,11 +50,11 @@ const env = z
     HOLDER_RPC_URL: z.string().url().optional(),
     SESSION_TTL_HOURS: z.coerce.number().int().min(1).default(24),
     EXPLORER_URL: z.string().url().default(CHAINS.mainnet.explorer),
-    /** Path separator tx di explorer; '/tx/' for Robinhood Chain. */
+    /** Explorer transaction path; '/tx/' for Robinhood Chain. */
     EXPLORER_TX_PATH: z.string().default(CHAINS.mainnet.explorerTxPath),
-    /** Chain ID yang dilayani service ini (untuk validasi ?chain= param). Default mainnet Robinhood. */
+    /** Chain ID this service serves (for ?chain= validation). Default: Robinhood mainnet. */
     CHAIN_ID: z.coerce.number().int().default(CHAINS.mainnet.id),
-    /** Explorer untuk link token Pons: token yang diindeks ada di mainnet, jadi default mainnet (bukan EXPLORER_URL). */
+    /** Explorer for Pons token links: indexed tokens are on mainnet, so the default is mainnet (not EXPLORER_URL). */
     TOKEN_EXPLORER_URL: z.string().url().optional(),
     /** JSON: {"0xalamat": "NVDA"} */
     ASSET_SYMBOLS: z.string().default('{}'),
@@ -64,7 +64,7 @@ const env = z
 const symbols = z.record(z.string()).parse(JSON.parse(env.ASSET_SYMBOLS))
 const { db } = createDb(env.DATABASE_URL)
 const askRecipient = env.ASK_PAYMENT_RECIPIENT ?? env.TREASURY_ADDRESS
-// USDG resmi hanya ada di mainnet; testnet memakai token uji dari env. Tanpa penerima atau USDG, /ask menjawab 503.
+// Official USDG exists on mainnet only; testnet uses a test token from env. Without a recipient or USDG, /ask answers 503.
 // Payment is off by default: no PAYMENT_CHAIN_ID means no network, so Ask/Pro payment endpoints answer 503.
 const network =
   env.PAYMENT_CHAIN_ID === undefined
@@ -104,7 +104,7 @@ const pro =
         ...(env.TELEGRAM_BOT_USERNAME ? { telegramBot: env.TELEGRAM_BOT_USERNAME } : {}),
       }
     : undefined
-// Domain SIWE = host dari asal web yang diizinkan CORS (WEB_ORIGIN, beberapa dipisah koma).
+// SIWE domain = host of the web origins allowed by CORS (WEB_ORIGIN, several are comma separated).
 const siweDomains = (env.WEB_ORIGIN ?? '')
   .split(',')
   .map((o) => o.trim())
@@ -148,4 +148,4 @@ const app = buildApp({
 })
 
 await app.listen({ port: env.PORT, host: '0.0.0.0' })
-console.log(`API Elysia di :${env.PORT}`)
+console.log(`Elysia API on :${env.PORT}`)

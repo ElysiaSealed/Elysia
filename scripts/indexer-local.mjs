@@ -1,7 +1,7 @@
-// Menjalankan indexer Pons V2 di komputer lokal ke database Supabase testnet.
-// DATABASE_URL dibaca dari ~/.config/elysia/supabase-testnet.env (di luar repo; bukan folder Elysia) dan tidak pernah dicetak.
-// Pakai: pnpm indexer:local            (mulai dari blok terbaru)
-//        pnpm indexer:local 102200000  (ambil riwayat mulai blok itu)
+// Runs the Pons V2 indexer on a local computer against the testnet Supabase database.
+// DATABASE_URL is read from ~/.config/elysia/supabase-testnet.env (outside the repository) and is never printed.
+// Usage: pnpm indexer:local            (start from the latest block)
+//        pnpm indexer:local 102200000  (fetch history from that block)
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -12,12 +12,12 @@ let text
 try {
   text = readFileSync(file, 'utf8')
 } catch {
-  console.error(`Tidak bisa membaca ${file}`)
+  console.error(`Cannot read ${file}`)
   process.exit(1)
 }
 const line = text.split(/\r?\n/).find((l) => l.startsWith('DATABASE_URL='))
 if (!line) {
-  console.error('DATABASE_URL tidak ada di file env Supabase')
+  console.error('DATABASE_URL is missing from the Supabase env file')
   process.exit(1)
 }
 const env = { ...process.env, DATABASE_URL: line.slice('DATABASE_URL='.length).replace(/^["']|["']$/g, '') }

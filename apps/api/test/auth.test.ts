@@ -14,7 +14,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test auth dilewati')
+  console.warn('Test Postgres unavailable: auth tests skipped')
 }
 
 const NOW = new Date()
@@ -43,7 +43,7 @@ const mk = (auth: Partial<AuthConfig> | null = {}, holder: HolderConfig | undefi
     explorerUrl: 'https://explorer.example.test',
     paidFeaturesEnabled: true,
     now: () => NOW,
-    // Ask harus terkonfigurasi agar /ask tidak 503; pembayaran USDG tidak dipakai di test ini.
+    // Ask must be configured so /ask does not answer 503; USDG payment is not used in this test.
     ask: { client: {} as never, usdg: Elysia, recipient: Elysia, minAmount: 1_000_000n },
     ...(auth === null ? {} : { auth: { domains: [DOMAIN], sessionTtlSeconds: 3600, nonceTtlSeconds: 300, holder, ...auth } }),
   })
@@ -69,7 +69,7 @@ async function signIn(app: App, acct = holderAcct, over: { domain?: string; nonc
 const login = async (app: App, acct = holderAcct) => sessionResponseSchema.parse((await signIn(app, acct)).json())
 const auth = (token: string) => ({ authorization: `Bearer ${token}` })
 
-describe.skipIf(!dbUp)('login wallet (SIWE) dan benefit holder', () => {
+describe.skipIf(!dbUp)('wallet login (SIWE) and holder benefits', () => {
   beforeEach(async () => {
     await db.delete(askCreditUses)
     await db.delete(askPayments)
@@ -81,14 +81,14 @@ describe.skipIf(!dbUp)('login wallet (SIWE) dan benefit holder', () => {
     await client.end()
   })
 
-  it('mati (503) bila fitur berbayar mati atau auth belum dikonfigurasi', async () => {
+  it('off (503) when paid features are off or auth is not configured', async () => {
     const off = buildApp({ db, explorerUrl: 'x', paidFeaturesEnabled: false, now: () => NOW, auth: { domains: [DOMAIN], sessionTtlSeconds: 1, nonceTtlSeconds: 1 } })
     expect((await off.inject({ method: 'GET', url: '/auth/nonce' })).statusCode).toBe(503)
     expect((await off.inject({ method: 'GET', url: '/me' })).statusCode).toBe(503)
     expect((await mk(null).inject({ method: 'GET', url: '/auth/nonce' })).statusCode).toBe(503)
   })
 
-  it('alur penuh: nonce -> tanda tangan -> sesi -> /me -> logout', async () => {
+  it('full flow: nonce -> signature -> session -> /me -> logout', async () => {
     const app = mk()
     const s = await login(app)
     expect(s.address).toBe(getAddress(holderAcct.address))
@@ -101,7 +101,7 @@ describe.skipIf(!dbUp)('login wallet (SIWE) dan benefit holder', () => {
     expect((await app.inject({ method: 'GET', url: '/me', headers: auth(s.token) })).statusCode).toBe(401)
   })
 
-  it('menolak: tanpa sesi, token salah, nonce dipakai ulang, nonce asing, domain lain, tanda tangan diubah, pesan basi', async () => {
+  it('rejects: no session, wrong token, reused nonce, unknown nonce, other domain, altered signature, stale message', async () => {
     const app = mk()
     expect((await app.inject({ method: 'GET', url: '/me' })).statusCode).toBe(401)
     expect((await app.inject({ method: 'GET', url: '/me', headers: auth('elysia_s_' + '0'.repeat(64)) })).statusCode).toBe(401)
@@ -116,26 +116,26 @@ describe.skipIf(!dbUp)('login wallet (SIWE) dan benefit holder', () => {
     expect((await signIn(app, holderAcct, { domain: 'evil.example' })).json().error).toBe('domain_mismatch')
     expect((await signIn(app, holderAcct, { tamper: true })).json().error).toBe('bad_signature')
     expect((await signIn(app, holderAcct, { issuedAt: new Date(NOW.getTime() - 11 * 60_000) })).json().error).toBe('expired_message')
-    expect((await app.inject({ method: 'POST', url: '/auth/verify', payload: { message: 'bukan siwe', signature: '0x00' } })).json().error).toBe('invalid_message')
+    expect((await app.inject({ method: 'POST', url: '/auth/verify', payload: { message: 'not siwe', signature: '0x00' } })).json().error).toBe('invalid_message')
   })
 
-  it('sesi kedaluwarsa tidak berlaku', async () => {
+  it('an expired session is not valid', async () => {
     const s = await login(mk())
     const later = buildApp({ db, explorerUrl: 'x', paidFeaturesEnabled: true, now: () => new Date(NOW.getTime() + 2 * 3600_000), auth: { domains: [DOMAIN], sessionTtlSeconds: 3600, nonceTtlSeconds: 300 } })
     expect((await later.inject({ method: 'GET', url: '/me', headers: auth(s.token) })).statusCode).toBe(401)
   })
 
-  it('di bawah ambang bukan holder; tanpa konfigurasi holder benefit nonaktif; saldo tak terbaca tidak memberi benefit', async () => {
+  it('below the threshold is not a holder; no holder configuration disables benefits; an unreadable balance grants none', async () => {
     const poor = await login(mk(), poorAcct)
     const me1 = meResponseSchema.parse((await mk().inject({ method: 'GET', url: '/me', headers: auth(poor.token) })).json())
     expect(me1.holder.isHolder).toBe(false)
     expect(me1.benefits).toMatchObject({ earlyAlerts: false, freeAsksPerMonth: 0, freeAsksRemaining: 0 })
 
-    const noHolder = mk({ holder: undefined }) // tanpa konfigurasi holder
+    const noHolder = mk({ holder: undefined }) // no holder configuration
     const s = await login(noHolder)
     expect(meResponseSchema.parse((await noHolder.inject({ method: 'GET', url: '/me', headers: auth(s.token) })).json()).holder.enabled).toBe(false)
 
-    const broken = mk({}, holderCfg({ client: { readContract: async () => { throw new Error('rpc mati') } } as unknown as HolderConfig['client'] }))
+    const broken = mk({}, holderCfg({ client: { readContract: async () => { throw new Error('rpc down') } } as unknown as HolderConfig['client'] }))
     const s2 = await login(broken)
     const me3 = meResponseSchema.parse((await broken.inject({ method: 'GET', url: '/me', headers: auth(s2.token) })).json())
     expect(me3.holder).toMatchObject({ enabled: true, isHolder: false, balance: null })

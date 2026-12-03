@@ -11,11 +11,11 @@ const erc20Transfer = parseAbi(['event Transfer(address indexed from, address in
 export interface AskConfig {
   client: Pick<PublicClient, 'getTransactionReceipt'>
   usdg: `0x${string}`
-  /** Penerima pembayaran (env ASK_PAYMENT_RECIPIENT, default TREASURY_ADDRESS). */
+  /** Payment recipient (env ASK_PAYMENT_RECIPIENT, default TREASURY_ADDRESS). */
   recipient: `0x${string}`
-  /** Harga minimum dalam unit terkecil USDG (6 desimal): 1_000_000 = $1. */
+  /** Minimum price in the smallest USDG unit (6 decimals): 1_000_000 = $1. */
   minAmount: bigint
-  /** Chain pembayaran dan datanya untuk menambahkan jaringan di wallet (hanya untuk GET /ask/plan). */
+  /** Payment chain and the data to add the network to a wallet (only for GET /ask/plan). */
   chainId?: number
   currency?: 'USDG' | 'USDC'
   chain?: { name: string; rpcUrl: string; explorerUrl: string }
@@ -39,7 +39,7 @@ async function findReceipt(cfg: AskConfig, hash: Hex) {
   return cfg.client.getTransactionReceipt({ hash }).catch(() => null)
 }
 
-/** Pembayaran sah = transfer USDG ke penerima di tx yang sukses, nilai >= harga. Dicek SEBELUM LLM/analisis. */
+/** A valid payment = a USDG transfer to the recipient in a successful tx, value >= price. Checked BEFORE the LLM or analysis. */
 export async function verifyUsdgPayment(cfg: AskConfig, txHash: Hex): Promise<PaymentCheck> {
   const receipt = await findReceipt(cfg, txHash)
   if (!receipt) return { ok: false, reason: 'tx_not_found' }
@@ -61,12 +61,12 @@ export type ReportResult = { kind: 'report'; report: AskResponse['report'] } | {
 export interface ReportOptions {
   /** Blockscout base URL for address links. Required: there is no default chain. */
   explorerBase: string
-  /** Alamat yang bukan holder sungguhan (kontrak pool, hook, factory). Kurva token dan alamat nol selalu dikecualikan. */
+  /** Addresses that are not real holders (pool contracts, hooks, factory). The token curve and the zero address are always excluded. */
   excludedHolders?: readonly string[]
 }
 
 const ZERO = '0x0000000000000000000000000000000000000000'
-/** Aset pasangan yang dikenal (mainnet). Alamat lain tampil tanpa simbol. */
+/** Known pair assets (mainnet). Other addresses are shown without a symbol. */
 const PAIR_SYMBOLS: Record<string, string> = {
   '0x5fc5360d0400a0fd4f2af552add042d716f1d168': 'USDG',
   '0x0bd7d308f8e1639fab988df18a8011f41eacad73': 'WETH',
@@ -76,7 +76,7 @@ const PAIR_SYMBOLS: Record<string, string> = {
 const signed = (v: bigint, decimals: number) => (v < 0n ? `-${formatUnits(-v, decimals)}` : formatUnits(v, decimals))
 const toIso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null)
 
-/** Laporan hanya dari data indexer. Token < 1 jam tidak dibahas (aturan RiskGuard); tanpa data = "tidak tahu". */
+/** Report from indexer data only. Tokens younger than 1 hour are not discussed (RiskGuard rule); no data = "we do not know". */
 export async function buildRiskReport(db: Db, address: string, now: Date, opts: ReportOptions): Promise<ReportResult> {
   const [t] = await db.select().from(ponsTokens).where(eq(ponsTokens.address, getAddress(address)))
   if (!t) return { kind: 'no_data' }
@@ -133,7 +133,7 @@ export async function buildRiskReport(db: Db, address: string, now: Date, opts: 
   const sellVol = BigInt(sell?.vol ?? '0')
   const creatorSold = BigInt(creator?.sold ?? '0')
 
-  // Holder: sama dengan penghitungan indexer (total = jumlah saldo; kurva dan kontrak pool dikecualikan dari peringkat).
+  // Holders: same calculation as the indexer (total = sum of balances; curve and pool contracts are left out of the ranking).
   const hs = await db.select().from(tokenHolders).where(eq(tokenHolders.token, t.address)).orderBy(desc(tokenHolders.balance)).limit(60)
   const [agg] = await db
     .select({

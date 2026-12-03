@@ -60,7 +60,7 @@ interface Preimage {
   facts?: string[]
 }
 
-// ----------------------------------------------------------------------- biaya
+// ----------------------------------------------------------------------- costs
 
 export async function recordLlmCosts(db: Db, usages: Usage[]): Promise<void> {
   if (usages.length === 0) return
@@ -181,7 +181,7 @@ export async function recoverCommits(deps: CycleDeps, now: number): Promise<numb
   return recovered
 }
 
-// ---------------------------------------------------------------------- antrian
+// ---------------------------------------------------------------------- queue
 
 /** Queue the prediction text (RiskGuard and the commit check run in enqueuePost). */
 export async function queuePredictionPost(deps: CycleDeps, id: number): Promise<EnqueueResult> {

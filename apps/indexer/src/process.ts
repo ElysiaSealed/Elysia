@@ -4,7 +4,7 @@ import { ponsTokens, ponsTrades, type createDb } from '@elysia/db'
 
 type Db = ReturnType<typeof createDb>['db']
 
-/** Log Pons yang sudah di-decode (bentuk minimal, supaya mudah dites tanpa RPC). */
+/** Decoded Pons logs (minimal shape, so they are easy to test without RPC). */
 export type PonsLog =
   | {
       eventName: 'TokenLaunched'
@@ -47,10 +47,10 @@ export interface TokenMeta {
 
 export interface ProcessDeps {
   db: Db
-  /** Metadata on-chain; gagal baca -> null (jangan menebak). */
+  /** On-chain metadata; a failed read -> null (never guess). */
   readMeta(token: string, curve: string, pairToken: string): Promise<TokenMeta>
   blockTime(blockNumber: bigint): Promise<Date>
-  /** Ambang creator tax (bps) di atas mana token diberi red flag. */
+  /** Creator tax threshold (bps) above which a token gets a red flag. */
   highCreatorTaxBps: number
 }
 
@@ -62,7 +62,7 @@ export function redFlagsFor(creatorTaxBps: number | null, highCreatorTaxBps: num
   return creatorTaxBps !== null && creatorTaxBps > highCreatorTaxBps ? [HIGH_CREATOR_TAX_FLAG] : []
 }
 
-/** Semua red flag token: pajak creator tinggi dan/atau satu holder (di luar curve/pool) memegang >= concentratedBps total suplai. */
+/** All red flags of a token: high creator tax and/or one holder (outside curve and pool) with at least concentratedBps of total supply. */
 export function computeRedFlags(
   t: { creatorTaxBps: number | null; topHolderShareBps: number | null },
   cfg: { highCreatorTaxBps: number; concentratedBps: number },
@@ -74,7 +74,7 @@ export function computeRedFlags(
 
 const order = (a: PonsLog, b: PonsLog) => (a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1)
 
-/** Idempotent: log yang sama diproses dua kali tidak menggandakan baris. */
+/** Idempotent: processing the same log twice does not duplicate rows. */
 export async function processLogs(deps: ProcessDeps, logs: PonsLog[]): Promise<{ launches: number; trades: number; graduations: number }> {
   const { db } = deps
   let launches = 0
@@ -109,21 +109,21 @@ export async function processLogs(deps: ProcessDeps, logs: PonsLog[]): Promise<{
         .onConflictDoNothing()
         .returning({ address: ponsTokens.address })
       launches += inserted.length
-      curveCache.delete(curve.toLowerCase()) // curve baru dikenal: jangan pakai hasil "tidak ada" yang lama
+      curveCache.delete(curve.toLowerCase()) // a new curve is known: do not reuse an old "not found" result
       continue
     }
 
-    // Cache per panggilan: satu chunk bisa berisi ribuan trade dari curve yang sama; hanya kolom yang dipakai yang dibaca.
+    // Cache per call: one chunk can hold thousands of trades from the same curve; only the used columns are read.
     const curveKey = log.address.toLowerCase()
     let row = curveCache.get(curveKey)
     if (row === undefined) {
       row = (await db.select({ address: ponsTokens.address, pairToken: ponsTokens.pairToken }).from(ponsTokens).where(eq(ponsTokens.curve, curveKey)))[0] ?? null
       curveCache.set(curveKey, row)
     }
-    if (!row) continue // bukan curve Pons yang kita kenal (event bertanda tangan sama dari kontrak lain)
+    if (!row) continue // not a Pons curve we know (an event with the same signature from another contract)
 
     if (log.eventName === 'CurveCompleted') {
-      // Graduation: curve mencapai threshold. Waktu = blok event; tidak menimpa bila sudah tercatat.
+      // Graduation: the curve reached the threshold. Time = the event block; an existing record is not overwritten.
       const done = await db
         .update(ponsTokens)
         .set({ graduatedAt: at })

@@ -1,5 +1,5 @@
 {
-  "description": "keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt)). Dipakai bersama forge test dan Vitest.",
+  "description": "keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt)). Shared by the Solidity and TypeScript tests; both must produce these hashes.",
   "vectors": [
     {
       "text": "NVDA akan ditutup lebih tinggi dalam 7 hari",

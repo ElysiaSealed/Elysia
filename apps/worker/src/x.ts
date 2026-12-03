@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { z } from 'zod'
 
-/** Klien X untuk posting dan reply saja (follow, like, quote hanya ada di Enterprise; brief). */
+/** X client for posting and replying only (follow, like and quote exist only in Enterprise; brief). */
 export interface XClient {
   post(text: string, opts?: { replyTo?: string }): Promise<{ id: string }>
 }
@@ -17,7 +17,7 @@ export class XApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    /** true = galat sementara (batas laju, gangguan X); post boleh dicoba lagi. */
+    /** true = temporary error (rate limit, X outage); the post may be retried. */
     readonly retryable: boolean,
     /** The account or its keys are refused, so every further post would fail the same way. */
     readonly accountBlocked = false,
@@ -29,12 +29,12 @@ export class XApiError extends Error {
 const TWEETS_URL = 'https://api.x.com/2/tweets'
 const createdSchema = z.object({ data: z.object({ id: z.string().regex(/^\d+$/), text: z.string().optional() }) })
 
-// Encoding RFC 3986 yang dipakai tanda tangan OAuth 1.0a.
+// RFC 3986 encoding used by the OAuth 1.0a signature.
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 
 /**
- * Header Authorization OAuth 1.0a (HMAC-SHA1, user context). Body JSON tidak ikut dalam tanda tangan.
- * Kunci tidak pernah dicatat; hanya header yang dikirim ke X.
+ * OAuth 1.0a Authorization header (HMAC-SHA1, user context). The JSON body is not part of the signature.
+ * Keys are never recorded; only the header is sent to X.
  */
 export function oauthHeader(method: string, url: string, c: XCredentials, nonce = randomBytes(16).toString('hex'), timestamp = Math.floor(Date.now() / 1000)): string {
   const params: Record<string, string> = {
@@ -59,22 +59,22 @@ const ME_URL = 'https://api.x.com/2/users/me'
 const meSchema = z.object({ data: z.object({ id: z.string(), username: z.string() }) })
 
 /**
- * Cek kunci tanpa memposting: GET /2/users/me dengan user context. Mengembalikan akun pemilik token.
- * Satu permintaan baca (sekitar $0,005 per brief). Galat dari X dibawa apa adanya; kunci tidak pernah ikut.
+ * Check the keys without posting: GET /2/users/me with user context. Returns the account that owns the token.
+ * One read request (about $0.005 per the brief). Errors from X are passed through; keys are never included.
  */
 export async function verifyCredentials(creds: XCredentials, fetchFn: typeof fetch = fetch): Promise<{ id: string; username: string }> {
   let res: Response
   try {
     res = await fetchFn(ME_URL, { method: 'GET', headers: { authorization: oauthHeader('GET', ME_URL, creds) } })
   } catch {
-    throw new XApiError('X tidak terjangkau', 0, true)
+    throw new XApiError('X is unreachable', 0, true)
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
-    throw new XApiError(`X menolak kunci (${res.status}): ${detail.slice(0, 300)}`, res.status, res.status === 429 || res.status >= 500)
+    throw new XApiError(`X rejected the keys (${res.status}): ${detail.slice(0, 300)}`, res.status, res.status === 429 || res.status >= 500)
   }
   const parsed = meSchema.safeParse(await res.json().catch(() => null))
-  if (!parsed.success) throw new XApiError('jawaban X tidak dikenali', res.status, false)
+  if (!parsed.success) throw new XApiError('unrecognised response from X', res.status, false)
   return parsed.data.data
 }
 
@@ -90,17 +90,17 @@ export function createXClient(creds: XCredentials, fetchFn: typeof fetch = fetch
           body: JSON.stringify(body),
         })
       } catch {
-        throw new XApiError('X tidak terjangkau', 0, true)
+        throw new XApiError('X is unreachable', 0, true)
       }
-      if (res.status === 429 || res.status >= 500) throw new XApiError(`X menjawab ${res.status}`, res.status, true)
+      if (res.status === 429 || res.status >= 500) throw new XApiError(`X answered ${res.status}`, res.status, true)
       if (!res.ok) {
-        // Isi galat dari X dipakai apa adanya untuk diagnosis; tidak memuat kunci kita.
+        // The error body from X is used as is for diagnosis; it does not contain our keys.
         const detail = await res.text().catch(() => '')
         const blocked = res.status === 401 || (res.status === 403 && /temporarily locked/i.test(detail))
-        throw new XApiError(`X menolak post (${res.status}): ${detail.slice(0, 300)}`, res.status, false, blocked)
+        throw new XApiError(`X rejected the post (${res.status}): ${detail.slice(0, 300)}`, res.status, false, blocked)
       }
       const parsed = createdSchema.safeParse(await res.json().catch(() => null))
-      if (!parsed.success) throw new XApiError('jawaban X tidak dikenali', res.status, false)
+      if (!parsed.success) throw new XApiError('unrecognised response from X', res.status, false)
       return { id: parsed.data.data.id }
     },
   }

@@ -19,7 +19,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test Pro worker dilewati')
+  console.warn('Test Postgres unavailable: worker Pro tests skipped')
 }
 
 const NOW = new Date('2026-12-01T12:00:00.000Z')
@@ -29,7 +29,7 @@ const A = '0x00000000000000000000000000000000000000b2'
 const B = '0x00000000000000000000000000000000000000b3'
 const C = '0x00000000000000000000000000000000000000b4'
 
-/** Pengirim palsu: mencatat pesan; `fail` memetakan chatId ke galat yang dilempar. */
+/** Fake sender: records messages; `fail` maps a chatId to the error to throw. */
 class FakeSender implements ChatSender {
   readonly sent: { chatId: string; text: string }[] = []
   constructor(private readonly fail: Record<string, Error> = {}) {}
@@ -66,19 +66,19 @@ afterAll(async () => {
   await client.end()
 })
 
-describe.skipIf(!dbUp)('alert Pro dibuat saat post disetujui', () => {
+describe.skipIf(!dbUp)('a Pro alert is created when a post is approved', () => {
   beforeEach(clean)
 
-  it('persetujuan manusia membuat alert dengan jadwal publik 15 menit; ditolak/diblokir/pending tidak', async () => {
-    const pending = await enqueuePost(db, { ...summary('Ringkasan NVDA satu.'), now: NOW })
+  it('human approval creates an alert with a public time 15 minutes later; rejected, blocked and pending do not', async () => {
+    const pending = await enqueuePost(db, { ...summary('NVDA summary one.'), now: NOW })
     expect(pending.status).toBe('pending_approval')
-    expect(await db.select().from(proAlerts)).toHaveLength(0) // belum disetujui: belum ada alert
+    expect(await db.select().from(proAlerts)).toHaveLength(0) // not approved yet: no alert
 
-    // Disetujui 40 menit setelah dibuat: jadwal publik tetap 15 menit sejak DISETUJUI (keunggulan Pro tidak hilang).
+    // Approved 40 minutes after creation: the public time is still 15 minutes after APPROVAL (the Pro lead is not lost).
     const approvedAt = new Date(NOW.getTime() + 40 * MIN)
     await approvePost(db, pending.id, approvedAt)
     const [a] = await db.select().from(proAlerts)
-    expect(a).toMatchObject({ postId: pending.id, kind: 'daily_summary', content: 'Ringkasan NVDA satu.' })
+    expect(a).toMatchObject({ postId: pending.id, kind: 'daily_summary', content: 'NVDA summary one.' })
     expect(a!.publicAt!.getTime()).toBe(approvedAt.getTime() + 15 * MIN)
 
     const blocked = await enqueuePost(db, { ...summary('Sekarang waktunya beli NVDA'), now: NOW })
@@ -86,11 +86,11 @@ describe.skipIf(!dbUp)('alert Pro dibuat saat post disetujui', () => {
     expect(await db.select().from(proAlerts)).toHaveLength(1)
   })
 
-  it('post yang lolos otomatis (mode approval risky) langsung jadi alert; idempoten per post', async () => {
-    const r = await enqueuePost(db, { ...summary('Ringkasan NVDA dua.'), now: NOW, riskguardConfig: { approvalMode: 'risky' } })
+  it('a post that passes automatically (approval mode risky) becomes an alert at once; idempotent per post', async () => {
+    const r = await enqueuePost(db, { ...summary('NVDA summary two.'), now: NOW, riskguardConfig: { approvalMode: 'risky' } })
     expect(r.status).toBe('approved')
     const [post] = await db.select().from(postQueue)
-    await recordProAlert(db, post!) // dipanggil ulang: tidak menggandakan
+    await recordProAlert(db, post!) // called again: no duplicate
     expect(await db.select().from(proAlerts)).toHaveLength(1)
   })
 })
@@ -99,22 +99,22 @@ describe.skipIf(!dbUp)('dispatchProAlerts', () => {
   beforeEach(clean)
   const publicLater = new Date(NOW.getTime() + 15 * MIN)
 
-  it('mengirim hanya ke pelanggan aktif yang menautkan Telegram, dengan jam post publik', async () => {
-    await addAlert('Isi alert.', publicLater)
-    await sub(A, DAY) // aktif + tertaut
+  it('sends only to active subscribers who linked Telegram, with the public post time', async () => {
+    await addAlert('Alert body.', publicLater)
+    await sub(A, DAY) // active and linked
     await link(A, '111')
-    await sub(B, -DAY) // kedaluwarsa + tertaut
+    await sub(B, -DAY) // expired and linked
     await link(B, '222')
-    await link(C, '333') // tertaut tanpa langganan
-    await sub('0x00000000000000000000000000000000000000b5', DAY) // aktif tanpa Telegram
+    await link(C, '333') // linked without a subscription
+    await sub('0x00000000000000000000000000000000000000b5', DAY) // active without Telegram
 
     const s = new FakeSender()
     const r = await dispatchProAlerts(db, s, NOW)
     expect(r).toEqual({ alerts: 1, sent: 1, failed: 0, skippedPublic: 0 })
-    expect(s.sent).toEqual([{ chatId: '111', text: 'Isi alert.\n\nPublic on X around 12:15 UTC.' }])
+    expect(s.sent).toEqual([{ chatId: '111', text: 'Alert body.\n\nPublic on X around 12:15 UTC.' }])
   })
 
-  it('alert ditahan sampai 15 menit sebelum jadwal publik (slot antrian), baru lalu dikirim', async () => {
+  it('the alert is held until 15 minutes before the public time (queue slot), only then sent', async () => {
     await addAlert('Slot nanti.', new Date(NOW.getTime() + 45 * MIN))
     await sub(A, DAY)
     await link(A, '111')
@@ -123,8 +123,8 @@ describe.skipIf(!dbUp)('dispatchProAlerts', () => {
     expect((await dispatchProAlerts(db, s, new Date(NOW.getTime() + 30 * MIN))).sent).toBe(1)
   })
 
-  it('setiap alert diklaim sekali: putaran kedua tidak mengirim ulang', async () => {
-    await addAlert('Satu kali saja.', publicLater)
+  it('each alert is claimed once: the second round does not resend', async () => {
+    await addAlert('Just once.', publicLater)
     await sub(A, DAY)
     await link(A, '111')
     const s = new FakeSender()
@@ -134,19 +134,19 @@ describe.skipIf(!dbUp)('dispatchProAlerts', () => {
     expect(s.sent).toHaveLength(1)
   })
 
-  it('alert yang jadwal publiknya sudah lewat tidak dikirim (nilai Pro adalah lebih awal)', async () => {
-    await addAlert('Sudah basi.', new Date(NOW.getTime() - MIN))
+  it('an alert whose public time has passed is not sent (the Pro value is getting it earlier)', async () => {
+    await addAlert('Already stale.', new Date(NOW.getTime() - MIN))
     await sub(A, DAY)
     await link(A, '111')
     const s = new FakeSender()
     const r = await dispatchProAlerts(db, s, NOW)
     expect(r).toMatchObject({ alerts: 1, sent: 0, skippedPublic: 1 })
     expect(s.sent).toEqual([])
-    expect((await db.select().from(proAlerts))[0]!.telegramDispatchedAt).not.toBeNull() // ditandai selesai
+    expect((await db.select().from(proAlerts))[0]!.telegramDispatchedAt).not.toBeNull() // marked as done
   })
 
-  it('403 (bot diblokir) melepas tautan; galat lain dihitung gagal; yang lain tetap menerima', async () => {
-    await addAlert('Untuk semua.', publicLater)
+  it('403 (bot blocked) removes the link; other errors count as failed; the others still receive', async () => {
+    await addAlert('For everyone.', publicLater)
     for (const [addr, chat] of [[A, '111'], [B, '222'], [C, '333']] as const) {
       await sub(addr, DAY)
       await link(addr, chat)
@@ -156,7 +156,7 @@ describe.skipIf(!dbUp)('dispatchProAlerts', () => {
     expect(r).toMatchObject({ sent: 1, failed: 2 })
     expect(s.sent.map((x) => x.chatId)).toEqual(['333'])
     const links = (await db.select().from(telegramLinks)).map((l) => l.chatId).sort()
-    expect(links).toEqual(['222', '333']) // hanya yang memblokir bot yang dilepas
+    expect(links).toEqual(['222', '333']) // only the one that blocked the bot is unlinked
   })
 })
 
@@ -165,7 +165,7 @@ describe.skipIf(!dbUp)('handleTelegramUpdate', () => {
   const code = 'abcdef0123456789abcdef01'
   const putCode = (address: string, offsetMs = 10 * MIN) => db.insert(telegramLinkCodes).values({ code, address, expiresAt: new Date(NOW.getTime() + offsetMs) })
 
-  it('/start <kode> menautkan chat ke alamat pemilik kode, lalu kode hangus', async () => {
+  it('/start <code> links the chat to the code owner address, then the code is spent', async () => {
     await sub(A, DAY)
     await putCode(A)
     const s = new FakeSender()
@@ -174,12 +174,12 @@ describe.skipIf(!dbUp)('handleTelegramUpdate', () => {
     expect(await db.select().from(telegramLinkCodes)).toHaveLength(0)
     expect(s.sent[0]!.text).toMatch(/^Connected/)
 
-    await handleTelegramUpdate(db, s, msg(`/start ${code}`, 888), NOW) // kode yang sama dari chat lain
+    await handleTelegramUpdate(db, s, msg(`/start ${code}`, 888), NOW) // the same code from another chat
     expect(s.sent[1]!.text).toMatch(/invalid or has expired/)
     expect(await db.select().from(telegramLinks)).toHaveLength(1)
   })
 
-  it('kode kedaluwarsa atau tidak dikenal ditolak', async () => {
+  it('an expired or unknown code is rejected', async () => {
     await sub(A, DAY)
     await putCode(A, -MIN)
     const s = new FakeSender()
@@ -189,7 +189,7 @@ describe.skipIf(!dbUp)('handleTelegramUpdate', () => {
     expect(await db.select().from(telegramLinks)).toHaveLength(0)
   })
 
-  it('langganan tidak aktif: tidak menautkan', async () => {
+  it('inactive subscription: no link', async () => {
     await sub(A, -DAY)
     await putCode(A)
     const s = new FakeSender()
@@ -198,7 +198,7 @@ describe.skipIf(!dbUp)('handleTelegramUpdate', () => {
     expect(await db.select().from(telegramLinks)).toHaveLength(0)
   })
 
-  it('satu chat hanya satu alamat: menautkan chat yang sama ke alamat lain memindahkannya', async () => {
+  it('one chat has one address: linking the same chat to another address moves it', async () => {
     await sub(A, DAY)
     await sub(B, DAY)
     await link(A, '777')
@@ -207,7 +207,7 @@ describe.skipIf(!dbUp)('handleTelegramUpdate', () => {
     expect(await db.select().from(telegramLinks)).toEqual([expect.objectContaining({ address: B, chatId: '777' })])
   })
 
-  it('/stop memutus; /start tanpa kode dan pesan lain dibalas bantuan; chat grup diabaikan', async () => {
+  it('/stop disconnects; /start without a code and other messages get help; group chats are ignored', async () => {
     await link(A, '777')
     const s = new FakeSender()
     await handleTelegramUpdate(db, s, msg('/stop'), NOW)
@@ -225,13 +225,13 @@ describe.skipIf(!dbUp)('handleTelegramUpdate', () => {
 describe.skipIf(!dbUp)('pollTelegram', () => {
   beforeEach(clean)
 
-  it('menyimpan kursor dan memakainya di putaran berikutnya; satu update gagal tidak memblokir', async () => {
+  it('saves the cursor and uses it next round; one failed update does not block', async () => {
     await sub(A, DAY)
     await db.insert(telegramLinkCodes).values({ code: 'abcdef0123456789abcdef01', address: A, expiresAt: new Date(NOW.getTime() + 10 * MIN) })
     const offsets: number[] = []
     const queue: TelegramUpdate[][] = [
       [
-        { update_id: 10, message: { chat: { id: 5, type: 'private' }, text: 'rusak' } }, // pengiriman balasan gagal
+        { update_id: 10, message: { chat: { id: 5, type: 'private' }, text: 'broken' } }, // sending the reply failed
         { update_id: 11, message: { chat: { id: 6, type: 'private' }, text: '/start abcdef0123456789abcdef01' } },
       ],
       [],
@@ -256,7 +256,7 @@ describe.skipIf(!dbUp)('pollTelegram', () => {
 })
 
 describe('TelegramApi', () => {
-  it('memanggil sendMessage/getUpdates; galat hanya memuat status, bukan token', async () => {
+  it('calls sendMessage/getUpdates; errors carry only the status, not the token', async () => {
     const calls: { url: string; body: unknown }[] = []
     const ok = new TelegramApi('SECRET-TOKEN', (async (u: string, init: { body: string }) => {
       calls.push({ url: u, body: JSON.parse(init.body) })

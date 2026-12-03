@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-// Bentuk response API (CLAUDE.md bagian 8): nilai mentah + nilai terformat, plus link Blockscout untuk setiap commit.
-// Uang/harga bertipe string desimal (bukan float); waktu ISO 8601 UTC.
+// API response shapes (CLAUDE.md section 8): raw value plus formatted value, plus a Blockscout link for every commit.
+// Money and prices are decimal strings (not floats); times are ISO 8601 UTC.
 
 const hex = z.string().regex(/^0x[0-9a-fA-F]+$/)
 const iso = z.string().datetime()
@@ -9,21 +9,21 @@ const iso = z.string().datetime()
 export const predictionSchema = z.object({
   id: z.number().int().nonnegative(),
   status: z.enum(['committed', 'posted', 'revealed']),
-  /** Hash commit; teks/salt tidak dibuka sebelum reveal. */
+  /** Commit hash; text and salt are not opened before reveal. */
   hash: hex,
   commitTxHash: hex,
   commitTxUrl: z.string().url(),
   committedAt: iso,
   maturesAt: iso,
   horizonDays: z.number().int().positive(),
-  /** Hanya terisi setelah reveal. */
+  /** Filled only after reveal. */
   revealed: z
     .object({
       text: z.string(),
       assetSymbol: z.string(),
       direction: z.enum(['up', 'down']),
       won: z.boolean(),
-      /** true = harga basi (mis. pasar tutup): tercatat tetapi tidak dinilai. */
+      /** true = stale price (e.g. market closed): recorded but not scored. */
       voided: z.boolean(),
       returnBps: z.number().int(),
       returnFormatted: z.string(),
@@ -44,7 +44,7 @@ export const proofResponseSchema = z.object({
     committed: z.number().int().nonnegative(),
     /** Committed but never revealed within the 7-day window. */
     expired: z.number().int().nonnegative(),
-    /** 0..1; null sampai ada prediksi yang dinilai. */
+    /** 0..1; null until at least one prediction is scored. */
     winRate: z.number().min(0).max(1).nullable(),
     avgReturnBps: z.number().int().nullable(),
   }),
@@ -52,10 +52,10 @@ export const proofResponseSchema = z.object({
     winRate: z.string().nullable(),
     avgReturn: z.string().nullable(),
   }),
-  /** Prediction of the Day yang sedang berjalan; `day` 1..horizonDays. */
+  /** The running Prediction of the Day; `day` is 1..horizonDays. */
   current: z.object({ day: z.number().int().min(1), prediction: predictionSchema }).nullable(),
   recent: z.array(predictionSchema),
-  /** Chain yang melayani data ini (opsional, untuk web multi-chain). */
+  /** Chain serving this data (optional, for a multi-chain web). */
   chainId: z.number().int().positive().optional(),
   explorerBaseUrl: z.string().url().optional(),
 })
@@ -89,20 +89,20 @@ export type RugRadarResponse = z.infer<typeof rugRadarResponseSchema>
 
 const decimalAmount = z.object({ raw: z.string().regex(/^\d+$/), decimals: z.number().int(), formatted: z.string() })
 
-/** Harga Stock Token: oracle Chainlink vs DEX (snapshot worker, jendela 24 jam). Seri dari yang lama ke baru. */
+/** Stock Token price: Chainlink oracle vs DEX (worker snapshots, 24-hour window). Series from oldest to newest. */
 export const marketResponseSchema = z.object({
   updatedAt: iso,
-  /** Diurutkan dari pergerakan 24 jam terbesar; aset tanpa perubahan terhitung di belakang. */
+  /** Sorted by the largest 24-hour move; assets without a computed change go last. */
   assets: z.array(
     z.object({
       symbol: z.string(),
       oracle: decimalAmount,
-      /** Null bila tidak ada pool DEX yang cukup dalam atau selisihnya tidak wajar. */
+      /** Null when there is no deep enough DEX pool or the gap is implausible. */
       dex: decimalAmount.nullable(),
-      /** Positif = DEX di atas oracle. */
+      /** Positive = DEX above the oracle. */
       gapBps: z.number().int().nullable(),
       gapFormatted: z.string().nullable(),
-      /** Null sampai ada riwayat minimal 1 jam. */
+      /** Null until there is at least 1 hour of history. */
       changeBps: z.number().int().nullable(),
       changeFormatted: z.string().nullable(),
       windowHours: z.number().int().positive().nullable(),
@@ -113,7 +113,7 @@ export const marketResponseSchema = z.object({
 export type MarketResponse = z.infer<typeof marketResponseSchema>
 
 export const burnResponseSchema = z.object({
-  /** Jumlah $ELYS dibakar: mentah (unit terkecil) + desimal + terformat. */
+  /** Amount of $ELYS burned: raw (smallest unit), decimals and formatted. */
   totalBurned: z.object({ raw: z.string().regex(/^\d+$/), decimals: z.number().int(), formatted: z.string() }),
   burns: z.array(
     z.object({
@@ -148,14 +148,14 @@ export type PricingItem = z.infer<typeof pricingItemSchema>
 export type PricingResponse = z.infer<typeof pricingResponseSchema>
 
 export const signalsResponseSchema = z.object({
-  /** Post publik Elysia yang sudah terbit, terbaru dulu. */
+  /** Published Elysia public posts, newest first. */
   items: z.array(
     z.object({
       id: z.number().int().nonnegative(),
       kind: z.string(),
       content: z.string(),
       postedAt: iso,
-      /** Id ElysiaLedger bila post ini adalah prediksi yang ter-commit; selain itu null. */
+      /** ElysiaLedger id when this post is a committed prediction; otherwise null. */
       ledgerId: z.number().int().nonnegative().nullable(),
     }),
   ),
@@ -163,9 +163,9 @@ export const signalsResponseSchema = z.object({
 export type SignalsResponse = z.infer<typeof signalsResponseSchema>
 
 export const askRequestSchema = z.object({
-  /** Alamat token yang dianalisis. */
+  /** Address of the analysed token. */
   address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
-  /** Tx pembayaran USDG ke penerima Ask Elysia. Dihilangkan bila memakai kredit gratis holder (butuh sesi login). */
+  /** USDG payment tx to the Ask Elysia recipient. Omitted when using free holder credit (needs a login session). */
   txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
 })
 export type AskRequest = z.infer<typeof askRequestSchema>
@@ -173,9 +173,9 @@ export type AskRequest = z.infer<typeof askRequestSchema>
 export const askResponseSchema = z.object({
   address: z.string(),
   generatedAt: iso,
-  /** Ringkasan risiko berbasis data indexer saja. Tanpa data = "tidak tahu", bukan tebakan. */
+  /** Risk summary from indexer data only. No data = "we do not know", not a guess. */
   report: z.object({
-    /** 'indexer' = token Pons V2 dari data indexer sendiri; 'external' = token lain, data terbatas dari DexScreener dan Blockscout. */
+    /** 'indexer' = a Pons V2 token from our own indexer data; 'external' = another token, limited data from DexScreener and Blockscout. */
     source: z.enum(['indexer', 'external']),
     name: z.string().nullable(),
     symbol: z.string().nullable(),
@@ -183,13 +183,13 @@ export const askResponseSchema = z.object({
     graduated: z.boolean(),
     creatorTaxBps: z.number().int().nullable(),
     topHolderShareBps: z.number().int().nullable(),
-    /** Null untuk laporan 'external': jumlah trade dari indexer tidak tersedia (lihat `details.market`). */
+    /** Null for 'external' reports: indexer trade counts are not available (see `details.market`). */
     trades: z.object({ total: z.number().int().nonnegative(), buys: z.number().int().nonnegative(), sells: z.number().int().nonnegative() }).nullable(),
     redFlags: z.array(z.string()),
     unknowns: z.array(z.string()),
-    /** Ringkasan satu kata dari `signals`: aturan tetap, bukan prediksi dan bukan saran beli atau jual. */
+    /** One-word summary of `signals`: fixed rules, not a prediction and not advice to buy or sell. */
     riskLevel: z.enum(['low', 'medium', 'high', 'unknown']),
-    /** Setiap sinyal membawa nilai, penilaian (ok/watch/risk/unknown), dan ambang yang dipakai. */
+    /** Each signal carries its value, rating (ok/watch/risk/unknown) and the threshold used. */
     signals: z.array(
       z.object({
         id: z.string(),
@@ -200,16 +200,16 @@ export const askResponseSchema = z.object({
       }),
     ),
     details: z.object({
-      /** Alamat on-chain beserta link Blockscout. */
+      /** On-chain address with its Blockscout link. */
       token: z.object({ address: z.string(), url: z.string().url() }),
-      /** Null bila kreator tidak dapat dibaca (laporan 'external'). */
+      /** Null when the creator cannot be read ('external' reports). */
       creator: z.object({ address: z.string(), url: z.string().url() }).nullable(),
       curve: z.object({ address: z.string(), url: z.string().url() }).nullable(),
-      /** Aset pasangan; `symbol` null bila alamatnya tidak dikenal. */
+      /** Pair asset; `symbol` is null when the address is unknown. */
       pair: z.object({ address: z.string(), symbol: z.string().nullable(), decimals: z.number().int().nonnegative().nullable() }).nullable(),
       launchedAt: iso,
       graduatedAt: iso.nullable(),
-      /** Data pasar dari DexScreener; null untuk token indexer. Nilai yang tidak tersedia = null (bukan 0). */
+      /** Market data from DexScreener; null for indexer tokens. Unavailable values are null (not 0). */
       market: z
         .object({
           dex: z.string().nullable(),
@@ -223,7 +223,7 @@ export const askResponseSchema = z.object({
           priceChange24hPct: z.number().nullable(),
         })
         .nullable(),
-      /** Status verifikasi kontrak di Blockscout; null = tidak diketahui. */
+      /** Contract verification status on Blockscout; null = unknown. */
       contractVerified: z.boolean().nullable(),
       activity: z.object({
         uniqueTraders: z.number().int().nonnegative(),
@@ -233,7 +233,7 @@ export const askResponseSchema = z.object({
         tradesLast24h: z.number().int().nonnegative(),
         firstTradeAt: iso.nullable(),
         lastTradeAt: iso.nullable(),
-        /** Volume dalam aset pasangan: nilai mentah (unit terkecil) dan terformat. */
+        /** Volume in the pair asset: raw value (smallest unit) and formatted. */
         volume: z.object({
           buyRaw: z.string(),
           sellRaw: z.string(),
@@ -251,7 +251,7 @@ export const askResponseSchema = z.object({
         soldRaw: z.string(),
         soldFormatted: z.string(),
       }).nullable(),
-      /** Null bila riwayat holder tidak lengkap (sama seperti `topHolderShareBps`). */
+      /** Null when holder history is incomplete (same as `topHolderShareBps`). */
       holders: z
         .object({
           count: z.number().int().nonnegative(),
@@ -263,21 +263,21 @@ export const askResponseSchema = z.object({
     }),
     disclaimer: z.string(),
   }),
-  /** Null bila laporan memakai kredit gratis holder. */
+  /** Null when the report used free holder credit. */
   paymentTxUrl: z.string().url().nullable(),
 })
 export type AskResponse = z.infer<typeof askResponseSchema>
 
 export const leaderboardResponseSchema = z.object({
   updatedAt: iso,
-  /** Jumlah call ternilai minimum agar masuk peringkat; di bawahnya rank = null. */
+  /** Minimum scored calls to be ranked; below it rank = null. */
   minScored: z.number().int().nonnegative(),
   entries: z.array(
     z.object({
       rank: z.number().int().positive().nullable(),
       handle: z.string(),
       displayName: z.string(),
-      /** true untuk baris Elysia sendiri (dari /proof). */
+      /** true for Elysia's own row (from /proof). */
       isElysia: z.boolean(),
       scored: z.number().int().nonnegative(),
       wins: z.number().int().nonnegative(),
@@ -299,7 +299,7 @@ export const verifyRequestSchema = z.object({ message: z.string().min(1).max(400
 export type VerifyRequest = z.infer<typeof verifyRequestSchema>
 
 export const sessionResponseSchema = z.object({
-  /** Token bearer; simpan di sessionStorage, kirim lewat header Authorization. */
+  /** Bearer token; keep it in sessionStorage and send it in the Authorization header. */
   token: z.string(),
   address: z.string(),
   expiresAt: iso,
@@ -309,26 +309,26 @@ export type SessionResponse = z.infer<typeof sessionResponseSchema>
 export const meResponseSchema = z.object({
   address: z.string(),
   holder: z.object({
-    /** false bila benefit holder belum dikonfigurasi (token $ELYS belum ada atau HOLDER_THRESHOLD kosong). */
+    /** false when holder benefits are not configured (no $ELYS token yet or HOLDER_THRESHOLD empty). */
     enabled: z.boolean(),
     isHolder: z.boolean(),
     balance: z.object({ raw: z.string().regex(/^\d+$/), decimals: z.number().int(), formatted: z.string() }).nullable(),
     threshold: z.object({ raw: z.string().regex(/^\d+$/), decimals: z.number().int(), formatted: z.string() }).nullable(),
   }),
   benefits: z.object({
-    /** Alert Pro lebih cepat (dipakai alert stream saat tersedia). */
+    /** Faster Pro alerts (used by the alert stream when available). */
     earlyAlerts: z.boolean(),
     freeAsksPerMonth: z.number().int().nonnegative(),
     freeAsksRemaining: z.number().int().nonnegative(),
-    /** Bulan UTC kredit berlaku, `YYYY-MM`. */
+    /** UTC month the credit applies to, `YYYY-MM`. */
     month: z.string(),
   }),
-  /** Langganan Elysia Pro milik alamat ini. */
+  /** Elysia Pro subscription of this address. */
   pro: z.object({
     active: z.boolean(),
-    /** Akhir masa aktif; null bila belum pernah berlangganan. Tetap terisi setelah kedaluwarsa. */
+    /** End of the active period; null when never subscribed. Stays filled after expiry. */
     expiresAt: iso.nullable(),
-    /** Chat Telegram pribadi sudah ditautkan untuk menerima alert. */
+    /** A private Telegram chat is linked to receive alerts. */
     telegramLinked: z.boolean(),
   }),
 })
@@ -339,23 +339,23 @@ export type MeResponse = z.infer<typeof meResponseSchema>
 const unitAmount = z.object({ raw: z.string().regex(/^\d+$/), decimals: z.number().int(), formatted: z.string() })
 
 export const proPlanResponseSchema = z.object({
-  /** Harga per periode dalam USDG (6 desimal), nilai mentah dan terformat. */
+  /** Price per period in USDG (6 decimals), raw and formatted. */
   price: unitAmount,
   durationDays: z.number().int().positive(),
-  /** Kirim USDG ke alamat ini di chain `chainId`, lalu kirim tx hash ke POST /pro/subscribe. */
+  /** Send USDG to this address on chain `chainId`, then post the tx hash to POST /pro/subscribe. */
   recipient: z.string(),
   usdgAddress: z.string(),
   chainId: z.number().int().positive(),
-  /** Data jaringan untuk wallet_addEthereumChain bila wallet belum mengenal chain ini. */
+  /** Network data for wallet_addEthereumChain when the wallet does not know this chain. */
   chain: z.object({ name: z.string(), rpcUrl: z.string().url(), explorerUrl: z.string().url(), nativeSymbol: z.string().optional() }).optional(),
   /** Symbol of the payment token behind `usdgAddress`. */
   currency: z.enum(['USDG', 'USDC']).optional(),
-  /** Username bot Telegram (tanpa @) untuk alert; null bila Telegram belum dikonfigurasi. */
+  /** Telegram bot username (without @) for alerts; null when Telegram is not configured. */
   telegramBot: z.string().nullable(),
 })
 export type ProPlanResponse = z.infer<typeof proPlanResponseSchema>
 
-/** Ask Elysia: harga, penerima, dan chain pembayaran. Bentuk sama dengan rencana Pro tanpa lama periode dan Telegram. */
+/** Ask Elysia: price, recipient and payment chain. Same shape as the Pro plan without the period length and Telegram. */
 export const askPlanResponseSchema = proPlanResponseSchema.omit({ durationDays: true, telegramBot: true })
 export type AskPlanResponse = z.infer<typeof askPlanResponseSchema>
 
@@ -371,20 +371,20 @@ export const proSubscribeResponseSchema = z.object({
 export type ProSubscribeResponse = z.infer<typeof proSubscribeResponseSchema>
 
 export const telegramLinkResponseSchema = z.object({
-  /** Kode sekali pakai; kirim `/start <kode>` ke bot (atau buka `url`). Berlaku singkat. */
+  /** Single-use code; send `/start <code>` to the bot (or open `url`). Valid for a short time. */
   code: z.string(),
   url: z.string().url(),
   expiresAt: iso,
 })
 export type TelegramLinkResponse = z.infer<typeof telegramLinkResponseSchema>
 
-/** Satu alert di stream SSE `GET /alerts/stream` (event `alert`, data = JSON ini). */
+/** One alert in the `GET /alerts/stream` SSE stream (event `alert`, data = this JSON). */
 export const alertEventSchema = z.object({
   id: z.number().int().positive(),
   kind: z.string(),
   content: z.string(),
   createdAt: iso,
-  /** Jadwal post publik di X (15 menit setelah alert). */
+  /** Scheduled time of the public post on X (15 minutes after the alert). */
   publicAt: iso.nullable(),
 })
 export type AlertEvent = z.infer<typeof alertEventSchema>
@@ -392,13 +392,13 @@ export type AlertEvent = z.infer<typeof alertEventSchema>
 // ------------------------------------------------------------- Signals: transfer whale
 
 export const signalsWhalesResponseSchema = z.object({
-  /** Transfer Stock Token besar yang tercatat indexer, terbaru dulu. */
+  /** Large Stock Token transfers recorded by the indexer, newest first. */
   items: z.array(
     z.object({
       /** `${txHash}-${logIndex}` */
       id: z.string(),
       token: z.string(),
-      /** Simbol bila token dikenal (mis. NVDA); selain itu null. */
+      /** Symbol when the token is known (e.g. NVDA); otherwise null. */
       symbol: z.string().nullable(),
       from: z.string(),
       to: z.string(),

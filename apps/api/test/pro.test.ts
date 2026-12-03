@@ -29,7 +29,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test Pro dilewati')
+  console.warn('Test Postgres unavailable: Pro tests skipped')
 }
 
 const NOW = new Date('2026-12-01T12:00:00.000Z')
@@ -56,13 +56,13 @@ const transferLog = (token: `0x${string}`, from: `0x${string}`, to: `0x${string}
 
 const receipts: Record<string, { status: 'success' | 'reverted'; logs: ReturnType<typeof transferLog>[] }> = {
   [h(10)]: { status: 'success', logs: [transferLog(USDG, ALICE, TREASURY, PRICE)] },
-  [h(11)]: { status: 'success', logs: [transferLog(USDG, ALICE, TREASURY, PRICE - 1n)] }, // kurang
-  [h(12)]: { status: 'success', logs: [transferLog(USDG, ALICE, BOB, PRICE)] }, // bukan ke penerima
-  [h(13)]: { status: 'success', logs: [transferLog(USDG, BOB, TREASURY, PRICE)] }, // dikirim orang lain
+  [h(11)]: { status: 'success', logs: [transferLog(USDG, ALICE, TREASURY, PRICE - 1n)] }, // underpaid
+  [h(12)]: { status: 'success', logs: [transferLog(USDG, ALICE, BOB, PRICE)] }, // not to the recipient
+  [h(13)]: { status: 'success', logs: [transferLog(USDG, BOB, TREASURY, PRICE)] }, // sent by someone else
   [h(14)]: { status: 'reverted', logs: [transferLog(USDG, ALICE, TREASURY, PRICE)] },
   [h(15)]: { status: 'success', logs: [transferLog(USDG, ALICE, TREASURY, PRICE)] },
-  [h(16)]: { status: 'success', logs: [transferLog(USDG, ALICE, TREASURY, PRICE * 2n)] }, // dua periode
-  [h(17)]: { status: 'success', logs: [transferLog('0x00000000000000000000000000000000000000ee', ALICE, TREASURY, PRICE)] }, // token palsu
+  [h(16)]: { status: 'success', logs: [transferLog(USDG, ALICE, TREASURY, PRICE * 2n)] }, // two periods
+  [h(17)]: { status: 'success', logs: [transferLog('0x00000000000000000000000000000000000000ee', ALICE, TREASURY, PRICE)] }, // fake token
 }
 
 const payment = (): ProConfig['payment'] => ({
@@ -89,7 +89,7 @@ const mk = (o: { paid?: boolean; pro?: Partial<ProConfig> | null; now?: () => Da
     ...(o.pro === null ? {} : { pro: { payment: payment(), days: 30, chainId: 4663, telegramBot: 'elysia_alerts_bot', alertPollMs: 25, heartbeatMs: 10_000, ...o.pro } }),
   })
 
-/** Sesi login langsung di DB (alur SIWE-nya sudah diuji di auth.test). */
+/** Login session written straight to the database (the SIWE flow itself is tested in auth.test). */
 async function session(address: string): Promise<string> {
   const token = `elysia_s_${randomBytes(32).toString('hex')}`
   await db.insert(authSessions).values({ tokenHash: createHash('sha256').update(token).digest('hex'), address, expiresAt: new Date(NOW.getTime() + 3_600_000) })
@@ -113,16 +113,16 @@ async function clean() {
   await db.delete(authSessions)
 }
 
-// proAlerts mereferensikan postQueue: bersihkan sebelum file lain (mis. test worker) menghapus post_queue.
+// proAlerts references postQueue: clean it before other files (e.g. worker tests) delete post_queue.
 afterAll(async () => {
   if (dbUp) await clean()
   await client.end()
 })
 
-describe.skipIf(!dbUp)('Elysia Pro: langganan', () => {
+describe.skipIf(!dbUp)('Elysia Pro: subscription', () => {
   beforeEach(clean)
 
-  it('503 selama fitur berbayar mati atau Pro tidak dikonfigurasi', async () => {
+  it('503 while paid features are off or Pro is not configured', async () => {
     for (const app of [mk({ paid: false }), mk({ pro: null })]) {
       expect((await app.inject({ method: 'GET', url: '/pro/plan' })).statusCode).toBe(503)
       expect((await app.inject({ method: 'POST', url: '/pro/subscribe', payload: { txHash: h(10) } })).statusCode).toBe(503)
@@ -131,7 +131,7 @@ describe.skipIf(!dbUp)('Elysia Pro: langganan', () => {
     }
   })
 
-  it('GET /pro/plan: harga mentah dan terformat, penerima, chain', async () => {
+  it('GET /pro/plan: raw and formatted price, recipient, chain', async () => {
     const r = await mk().inject({ method: 'GET', url: '/pro/plan' })
     expect(r.statusCode).toBe(200)
     expect(proPlanResponseSchema.parse(r.json())).toEqual({
@@ -144,14 +144,14 @@ describe.skipIf(!dbUp)('Elysia Pro: langganan', () => {
     })
   })
 
-  it('subscribe butuh login dan body yang valid', async () => {
+  it('subscribe needs a login and a valid body', async () => {
     const app = mk()
     expect((await app.inject({ method: 'POST', url: '/pro/subscribe', payload: { txHash: h(10) } })).statusCode).toBe(401)
     const t = await session(ALICE)
-    expect((await app.inject({ method: 'POST', url: '/pro/subscribe', headers: bearer(t), payload: { txHash: 'bukan-hash' } })).statusCode).toBe(400)
+    expect((await app.inject({ method: 'POST', url: '/pro/subscribe', headers: bearer(t), payload: { txHash: 'not-a-hash' } })).statusCode).toBe(400)
   })
 
-  it('pembayaran tidak sah ditolak: kurang, bukan ke penerima, token palsu, tx gagal, tx tak ada', async () => {
+  it('invalid payments are rejected: underpaid, wrong recipient, fake token, failed tx, missing tx', async () => {
     const app = mk()
     const t = await session(ALICE)
     const sub = (tx: `0x${string}`) => app.inject({ method: 'POST', url: '/pro/subscribe', headers: bearer(t), payload: { txHash: tx } })
@@ -160,23 +160,23 @@ describe.skipIf(!dbUp)('Elysia Pro: langganan', () => {
     expect((await sub(h(17))).json()).toEqual({ error: 'no_payment' })
     expect((await sub(h(14))).json()).toEqual({ error: 'tx_failed' })
     expect((await sub(h(99))).json()).toEqual({ error: 'tx_not_found' })
-    expect((await sub(h(10))).statusCode).toBe(200) // kontrol: yang sah lolos
+    expect((await sub(h(10))).statusCode).toBe(200) // control: the valid one passes
     expect(await db.select().from(proSubscriptions)).toHaveLength(1)
   })
 
-  it('tx milik orang lain tidak bisa diklaim (payer_mismatch), dan tidak menghabiskan pembayaran', async () => {
+  it('a tx owned by someone else cannot be claimed (payer_mismatch) and does not consume the payment', async () => {
     const app = mk()
     const t = await session(ALICE)
     const r = await app.inject({ method: 'POST', url: '/pro/subscribe', headers: bearer(t), payload: { txHash: h(13) } })
     expect(r.statusCode).toBe(403)
     expect(r.json()).toEqual({ error: 'payer_mismatch' })
     expect(await db.select().from(proPayments)).toHaveLength(0)
-    // pengirim aslinya tetap bisa memakainya
+    // the original sender can still use it
     const bob = await session(BOB)
     expect((await app.inject({ method: 'POST', url: '/pro/subscribe', headers: bearer(bob), payload: { txHash: h(13) } })).statusCode).toBe(200)
   })
 
-  it('subscribe sukses: aktif 30 hari, tercermin di /me, link Blockscout, tx tidak bisa dipakai ulang', async () => {
+  it('successful subscribe: active for 30 days, shown in /me, Blockscout link, the tx cannot be reused', async () => {
     const app = mk()
     const t = await session(ALICE)
     const r = await app.inject({ method: 'POST', url: '/pro/subscribe', headers: bearer(t), payload: { txHash: h(10) } })
@@ -193,7 +193,7 @@ describe.skipIf(!dbUp)('Elysia Pro: langganan', () => {
     expect(again.json()).toEqual({ error: 'payment_already_used' })
   })
 
-  it('pembayaran kedua memperpanjang dari akhir masa aktif; kelipatan harga = kelipatan periode', async () => {
+  it('a second payment extends from the end of the active period; a multiple of the price = that many periods', async () => {
     const app = mk()
     const t = await session(ALICE)
     const sub = (tx: `0x${string}`) => app.inject({ method: 'POST', url: '/pro/subscribe', headers: bearer(t), payload: { txHash: tx } })
@@ -204,7 +204,7 @@ describe.skipIf(!dbUp)('Elysia Pro: langganan', () => {
     expect(dbl.expiresAt).toBe(new Date(NOW.getTime() + 120 * DAY).toISOString())
   })
 
-  it('langganan yang sudah habis: tidak aktif, dan perpanjangan dihitung dari sekarang', async () => {
+  it('a lapsed subscription: inactive, and the extension counts from now', async () => {
     const t = await session(ALICE)
     await db.insert(proSubscriptions).values({ address: ALICE, expiresAt: new Date(NOW.getTime() - 5 * DAY) })
     const app = mk()
@@ -216,10 +216,10 @@ describe.skipIf(!dbUp)('Elysia Pro: langganan', () => {
   })
 })
 
-describe.skipIf(!dbUp)('Elysia Pro: tautan Telegram', () => {
+describe.skipIf(!dbUp)('Elysia Pro: Telegram link', () => {
   beforeEach(clean)
 
-  it('hanya pelanggan aktif yang boleh membuat kode', async () => {
+  it('only active subscribers can create a code', async () => {
     const app = mk()
     const t = await session(ALICE)
     expect((await app.inject({ method: 'POST', url: '/pro/telegram/link' })).statusCode).toBe(401)
@@ -228,7 +228,7 @@ describe.skipIf(!dbUp)('Elysia Pro: tautan Telegram', () => {
     expect(r.json()).toEqual({ error: 'subscription_required' })
   })
 
-  it('503 telegram_not_configured tanpa username bot', async () => {
+  it('503 telegram_not_configured without a bot username', async () => {
     const app = mk({ pro: { telegramBot: undefined } })
     const t = await session(ALICE)
     await db.insert(proSubscriptions).values({ address: ALICE, expiresAt: new Date(NOW.getTime() + DAY) })
@@ -237,7 +237,7 @@ describe.skipIf(!dbUp)('Elysia Pro: tautan Telegram', () => {
     expect(r.json()).toEqual({ error: 'telegram_not_configured' })
   })
 
-  it('kode sekali pakai berlaku 10 menit; kode baru menggantikan yang lama; unlink memutus chat', async () => {
+  it('the single-use code lasts 10 minutes; a new code replaces the old one; unlink drops the chat', async () => {
     const app = mk()
     const t = await session(ALICE)
     await db.insert(proSubscriptions).values({ address: ALICE, expiresAt: new Date(NOW.getTime() + DAY) })
@@ -269,12 +269,12 @@ describe.skipIf(!dbUp)('Elysia Pro: GET /alerts/stream (SSE)', () => {
   const waitFor = async (cond: () => boolean, ms = 3000) => {
     const t0 = Date.now()
     while (!cond()) {
-      if (Date.now() - t0 > ms) throw new Error('timeout menunggu alert')
+      if (Date.now() - t0 > ms) throw new Error('timed out waiting for an alert')
       await new Promise((r) => setTimeout(r, 20))
     }
   }
 
-  it('butuh login dan langganan aktif', async () => {
+  it('needs a login and an active subscription', async () => {
     const { app, base } = await serve()
     try {
       expect((await fetch(`${base}/alerts/stream`)).status).toBe(401)
@@ -287,8 +287,8 @@ describe.skipIf(!dbUp)('Elysia Pro: GET /alerts/stream (SSE)', () => {
     }
   })
 
-  it('hanya alert baru yang dikirim; yang lama tidak diulang; urutan dan isi benar', async () => {
-    await seedAlert('lama: tidak boleh muncul')
+  it('only new alerts are sent; old ones are not repeated; order and content are correct', async () => {
+    await seedAlert('old: must not appear')
     const { app, client: api } = await serve()
     const t = await session(ALICE)
     await db.insert(proSubscriptions).values({ address: ALICE, expiresAt: new Date(NOW.getTime() + DAY) })
@@ -296,12 +296,12 @@ describe.skipIf(!dbUp)('Elysia Pro: GET /alerts/stream (SSE)', () => {
     const ctl = new AbortController()
     const done = api.streamAlerts({ token: t, signal: ctl.signal, onAlert: (a) => got.push(a) }).catch(() => undefined)
     try {
-      await new Promise((r) => setTimeout(r, 150)) // stream sudah tersambung
+      await new Promise((r) => setTimeout(r, 150)) // the stream is connected
       const publicAt = new Date('2026-12-01T12:15:00.000Z')
-      await seedAlert('baru satu', publicAt)
-      await seedAlert('baru dua')
+      await seedAlert('new one', publicAt)
+      await seedAlert('new two')
       await waitFor(() => got.length >= 2)
-      expect(got.map((a) => a.content)).toEqual(['baru satu', 'baru dua'])
+      expect(got.map((a) => a.content)).toEqual(['new one', 'new two'])
       expect(got[0]).toMatchObject({ kind: 'prediction', publicAt: publicAt.toISOString() })
       expect(got[1]!.publicAt).toBeNull()
       expect(got[0]!.id).toBeLessThan(got[1]!.id)
@@ -312,10 +312,10 @@ describe.skipIf(!dbUp)('Elysia Pro: GET /alerts/stream (SSE)', () => {
     }
   })
 
-  it('Last-Event-ID melanjutkan dari alert yang terlewat', async () => {
-    const first = await seedAlert('satu')
-    await seedAlert('dua')
-    await seedAlert('tiga')
+  it('Last-Event-ID resumes from the missed alerts', async () => {
+    const first = await seedAlert('one')
+    await seedAlert('two')
+    await seedAlert('three')
     const { app, client: api } = await serve()
     const t = await session(ALICE)
     await db.insert(proSubscriptions).values({ address: ALICE, expiresAt: new Date(NOW.getTime() + DAY) })
@@ -324,7 +324,7 @@ describe.skipIf(!dbUp)('Elysia Pro: GET /alerts/stream (SSE)', () => {
     const done = api.streamAlerts({ token: t, signal: ctl.signal, lastEventId: first, onAlert: (a) => got.push(a) }).catch(() => undefined)
     try {
       await waitFor(() => got.length >= 2)
-      expect(got.map((a) => a.content)).toEqual(['dua', 'tiga'])
+      expect(got.map((a) => a.content)).toEqual(['two', 'three'])
     } finally {
       ctl.abort()
       await done
@@ -332,7 +332,7 @@ describe.skipIf(!dbUp)('Elysia Pro: GET /alerts/stream (SSE)', () => {
     }
   })
 
-  it('stream ditutup saat server dimatikan (tidak menggantung)', async () => {
+  it('the stream closes when the server shuts down (no hanging)', async () => {
     const { app, base } = await serve()
     const t = await session(ALICE)
     await db.insert(proSubscriptions).values({ address: ALICE, expiresAt: new Date(NOW.getTime() + DAY) })
@@ -340,12 +340,12 @@ describe.skipIf(!dbUp)('Elysia Pro: GET /alerts/stream (SSE)', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toContain('text/event-stream')
     const reader = res.body!.getReader()
-    await reader.read() // komentar "connected"
+    await reader.read() // "connected" comment
     await app.close()
     for (;;) {
       const { done } = await reader.read()
       if (done) break
     }
-    // server menunggu koneksi keep-alive idle sebelum benar-benar tutup, jadi batas waktunya dilonggarkan
+    // the server waits for idle keep-alive connections before closing, so the time limit is relaxed
   }, 20_000)
 })

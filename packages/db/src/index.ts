@@ -6,10 +6,10 @@ import * as schema from './schema'
 export * from './schema'
 export { schema }
 
-/** Koneksi langsung/session (bukan transaction pooler) supaya cocok dengan pg-boss dan proses long-running. */
+/** Direct or session connection (not the transaction pooler) so it suits long-running processes. */
 export function createDb(url: string) {
-  // Pooler session mode Supabase punya batas koneksi kecil yang dipakai bersama indexer, worker, dan api: 3 service x 10 koneksi
-  // menghabiskannya (ECHECKOUTTIMEOUT). Batas per proses bisa diatur lewat DB_POOL_MAX.
+  // Supabase session pooler has a small connection limit shared by the indexer, worker and api: 3 services x 10 connections
+  // exhausts it (ECHECKOUTTIMEOUT). The per-process limit can be set with DB_POOL_MAX.
   const max = Number(process.env.DB_POOL_MAX)
   const client = postgres(url, { max: Number.isInteger(max) && max > 0 ? max : 4 })
   return { db: drizzle(client, { schema }), client }

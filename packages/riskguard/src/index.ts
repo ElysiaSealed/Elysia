@@ -15,8 +15,8 @@ export { mentionsElysToken, isUnknownReply } from './rules'
 const ALWAYS_REVIEW = new Set(['sponsored', 'mention_reply', 'risk_report'])
 
 /**
- * Filter konten berbasis kode (bukan AI). Tidak ada post yang keluar tanpa `allowed: true`.
- * Input divalidasi zod; input tidak valid ditolak (fail closed).
+ * Content filter in code (not AI). No post leaves without `allowed: true`.
+ * Input is validated with zod; invalid input is rejected (fail closed).
  */
 export function evaluate(rawInput: RiskGuardInput, config: Partial<RiskGuardConfig> = {}): RiskGuardDecision {
   const cfg = { ...DEFAULT_CONFIG, ...config }
@@ -37,7 +37,7 @@ export function evaluate(rawInput: RiskGuardInput, config: Partial<RiskGuardConf
   return { allowed, reasons, requiresApproval }
 }
 
-/** Entri log keputusan. Hanya hash konten yang disimpan, bukan teks. */
+/** Decision log entry. Only the content hash is stored, not the text. */
 export function toLogEntry(input: RiskGuardInput, decision: RiskGuardDecision): DecisionLogEntry {
   return {
     contentType: input.type,

@@ -1,14 +1,14 @@
 import { parseAbi } from 'viem'
 
-// Tanda tangan event dari docs.ponsfamily.com/v2 (2026-10-31). Event lain (CurveCompleted, PoolGraduated, ...)
-// belum punya tanda tangan lengkap di docs, jadi belum di-index (lihat BLOCKERS #7).
+// Event signatures from docs.ponsfamily.com/v2 (2026-10-31). Other events (CurveCompleted, PoolGraduated, ...)
+// have no complete signature in the docs yet, so they are not indexed (see BLOCKERS #7).
 export const factoryAbi = parseAbi([
   'event TokenLaunched(address indexed token, address indexed curve, address indexed deployer, address pairToken, uint256 launchConfigId, uint256 graduationThreshold)',
 ])
 
-// CurveCompleted dipulihkan dari chain (2026-10-31), bukan dari docs Pons: hash topic0 cocok dengan
-// CurveCompleted(address,uint256,uint256) dan event nyata muncul tepat saat curve mencapai graduationThreshold
-// (kata ke-2 = cadangan quote >= threshold). Nama parameter diberikan sendiri.
+// CurveCompleted was recovered from the chain (2026-10-31), not from the Pons docs: the topic0 hash matches
+// CurveCompleted(address,uint256,uint256) and real events appear exactly when a curve reaches graduationThreshold
+// (second word = quote reserve >= threshold). The parameter names are our own.
 export const curveAbi = parseAbi([
   'event CurveCompleted(address token, uint256 quoteReserve, uint256 tokenReserve)',
   'event CurveBuy(address indexed buyer, address indexed recipient, uint256 quoteIn, uint256 tokensOut, uint256 fee, uint256 tax)',

@@ -9,12 +9,12 @@ const feedAbi = parseAbi([
 
 export interface OracleAsset {
   symbol: string
-  /** Aset yang dicatat di ElysiaLedger (feedOf(asset) harus menunjuk ke feed ini). */
+  /** Asset recorded in ElysiaLedger (feedOf(asset) must point to this feed). */
   asset: Address
   feed: Address
 }
 
-/** Aset mainnet: NVDA Stock Token (api.robinhood.com/rhj/assets) dan WETH (docs.robinhood.com/chain/contracts). */
+/** Mainnet assets: NVDA Stock Token (api.robinhood.com/rhj/assets) and WETH (docs.robinhood.com/chain/contracts). */
 export const MAINNET_ORACLE_ASSETS: readonly OracleAsset[] = [
   {
     symbol: 'NVDA',
@@ -47,10 +47,10 @@ export function createFeedReader(rpcUrl: string): FeedReader {
   }
 }
 
-/** Heartbeat feed Chainlink Robinhood 24 jam; saham tutup akhir pekan, jadi toleransi 3 hari. */
+/** Robinhood Chainlink feeds have a 24-hour heartbeat; stocks close at weekends, so the tolerance is 3 days. */
 export const DEFAULT_MAX_STALE_SECONDS = 3 * 24 * 3600
 
-/** Harga USD dengan 2 desimal dari nilai bigint + desimal eksplisit (tanpa float). */
+/** USD price with 2 decimals from a bigint value and explicit decimals (no float). */
 export function formatUsd(answer: bigint, decimals: number): string {
   const s = formatUnits(answer, decimals)
   const [whole, frac = ''] = s.split('.')
@@ -58,8 +58,8 @@ export function formatUsd(answer: bigint, decimals: number): string {
 }
 
 /**
- * Kandidat prediksi dari oracle. Feed yang gagal dibaca, harganya tidak positif, atau basi dibuang
- * (bukan ditebak); hasil kosong membuat siklus menjawab "tidak ada prediksi hari ini".
+ * Prediction candidates from the oracle. A feed that fails to read, has a non-positive price or is stale is dropped
+ * (never guessed); an empty result makes the cycle answer "no prediction today".
  */
 export async function readOracleCandidates(
   read: FeedReader,
@@ -84,7 +84,7 @@ export async function readOracleCandidates(
 
 export const oracleAssetsFor = (network: NetworkName): readonly OracleAsset[] => (network === 'mainnet' ? MAINNET_ORACLE_ASSETS : [])
 
-// ------------------------------------------------------------- riwayat harga
+// ------------------------------------------------------------- price history
 
 const roundAbi = parseAbi([
   'function getRoundData(uint80 roundId) view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)',
@@ -97,9 +97,9 @@ export interface RoundInfo {
 }
 
 export interface FeedHistory {
-  /** Round terbaru. */
+  /** Latest round. */
   latest(feed: Address): Promise<RoundInfo & { decimals: number }>
-  /** Round tertentu; null bila tidak ada (di luar riwayat atau lintas fase). */
+  /** A specific round; null when it does not exist (outside history or across phases). */
   round(feed: Address, roundId: bigint): Promise<RoundInfo | null>
 }
 
@@ -125,16 +125,16 @@ export function createFeedHistory(rpcUrl: string): FeedHistory {
 }
 
 export interface PriceChange {
-  /** Perubahan harga dalam bps (bilangan bulat, dibulatkan ke nol). */
+  /** Price change in bps (integer, truncated toward zero). */
   changeBps: number
-  /** Selang waktu sebenarnya antara dua round yang dibandingkan, dalam jam bulat. */
+  /** Actual time between the two compared rounds, in whole hours. */
   windowHours: number
 }
 
 /**
- * Perubahan harga dari round terakhir yang diperbarui paling lambat `windowSeconds` sebelum round terbaru.
- * Dihitung dari bigint (tanpa float). Null (tidak ditebak) bila riwayat tidak cukup, harga tidak positif,
- * atau selang sebenarnya lebih dari 2x `windowSeconds` (mis. feed jarang diperbarui).
+ * Price change from the last round updated at least `windowSeconds` before the latest round.
+ * Computed from bigint (no float). Null (never guessed) when history is insufficient, a price is not positive,
+ * or the actual gap exceeds 2x `windowSeconds` (e.g. a rarely updated feed).
  */
 export async function priceChange(h: FeedHistory, feed: Address, windowSeconds = 24 * 3600, maxSteps = 60): Promise<PriceChange | null> {
   try {
@@ -158,7 +158,7 @@ export async function priceChange(h: FeedHistory, feed: Address, windowSeconds =
   }
 }
 
-/** "35" -> "0.35"; "-120" -> "-1.20". Persen dari bps tanpa float. */
+/** "35" -> "0.35"; "-120" -> "-1.20". Percent from bps without float. */
 export function bpsToPercent(bps: number): string {
   const sign = bps < 0 ? '-' : ''
   const abs = Math.abs(bps)

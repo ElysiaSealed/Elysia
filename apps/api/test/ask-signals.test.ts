@@ -15,20 +15,20 @@ const calm: SignalInput = {
 const level = (i: SignalInput, id: string) => buildSignals(i).find((s) => s.id === id)!.level
 
 describe('buildSignals', () => {
-  it('token tenang: semua sinyal ok dan ringkasan low', () => {
+  it('quiet token: every signal ok and the summary is low', () => {
     const s = buildSignals(calm)
     expect(s.map((x) => x.level)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok'])
     expect(riskLevelOf(s)).toBe('low')
   })
 
-  it('creator tax: ambang watch dan risk', () => {
+  it('creator tax: watch and risk thresholds', () => {
     expect(level({ ...calm, creatorTaxBps: THRESHOLDS.creatorTaxWatchBps }, 'creator_tax')).toBe('ok')
     expect(level({ ...calm, creatorTaxBps: THRESHOLDS.creatorTaxWatchBps + 1 }, 'creator_tax')).toBe('watch')
     expect(level({ ...calm, creatorTaxBps: THRESHOLDS.creatorTaxRiskBps + 1 }, 'creator_tax')).toBe('risk')
     expect(level({ ...calm, creatorTaxBps: null }, 'creator_tax')).toBe('unknown')
   })
 
-  it('konsentrasi holder: top holder dan top 10', () => {
+  it('holder concentration: top holder and top 10', () => {
     expect(level({ ...calm, topHolderShareBps: 1000 }, 'top_holder')).toBe('watch')
     expect(level({ ...calm, topHolderShareBps: 2000 }, 'top_holder')).toBe('risk')
     expect(level({ ...calm, topHolderShareBps: null }, 'top_holder')).toBe('unknown')
@@ -42,33 +42,33 @@ describe('buildSignals', () => {
     expect(level({ ...calm, uniqueTraders: 2 }, 'participation')).toBe('risk')
   })
 
-  it('tanpa trade 24 jam terakhir = watch', () => {
+  it('no trades in the last 24 hours = watch', () => {
     expect(level({ ...calm, tradesLast24h: 0 }, 'recent_activity')).toBe('watch')
   })
 
-  it('tekanan jual: volume jual terhadap volume beli; tanpa volume beli = unknown', () => {
+  it('sell pressure: sell volume against buy volume; no buy volume = unknown', () => {
     expect(level({ ...calm, sellVolume: 900_000n }, 'sell_pressure')).toBe('watch')
     expect(level({ ...calm, buyVolume: 0n, sellVolume: 0n }, 'sell_pressure')).toBe('unknown')
   })
 
-  it('creator menjual: satu penjualan = watch, porsi besar dari volume jual = risk', () => {
+  it('creator selling: one sale = watch, a large share of sell volume = risk', () => {
     expect(level({ ...calm, creatorSells: 1, creatorSellVolume: 10_000n }, 'creator_selling')).toBe('watch')
     expect(level({ ...calm, creatorSells: 2, creatorSellVolume: 200_000n }, 'creator_selling')).toBe('risk')
   })
 })
 
 describe('riskLevelOf', () => {
-  it('satu risk = high, satu watch = medium', () => {
+  it('one risk = high, one watch = medium', () => {
     expect(riskLevelOf(buildSignals({ ...calm, creatorTaxBps: 900 }))).toBe('high')
     expect(riskLevelOf(buildSignals({ ...calm, tradesLast24h: 0 }))).toBe('medium')
   })
 
-  it('banyak sinyal tidak diketahui = unknown, bukan low', () => {
+  it('many unknown signals = unknown, not low', () => {
     const blind: SignalInput = { ...calm, creatorTaxBps: null, topHolderShareBps: null, top10ShareBps: null, buyVolume: 0n, sellVolume: 0n }
     expect(riskLevelOf(buildSignals(blind))).toBe('unknown')
   })
 
-  it('teks sinyal tidak memuat ajakan beli atau jual', () => {
+  it('signal text contains no call to buy or sell', () => {
     const text = buildSignals({ ...calm, creatorTaxBps: 900, tradesLast24h: 0 })
       .map((s) => `${s.label} ${s.value} ${s.note}`)
       .join(' ')

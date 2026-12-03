@@ -1,12 +1,12 @@
 import type { Db, PostMode } from './queue'
 import { PipelineError, approvePost, getPost } from './queue'
 
-/** Kanal notifikasi (Telegram untuk alert Pro dan kanal cadangan). */
+/** Notification channel (Telegram for Pro alerts and the backup channel). */
 export interface Notifier {
   send(text: string): Promise<void>
 }
 
-/** Mode dry: hanya log, tidak memanggil Telegram. */
+/** Dry mode: log only, Telegram is not called. */
 export class DryTelegram implements Notifier {
   readonly sent: string[] = []
   async send(text: string): Promise<void> {
@@ -15,7 +15,7 @@ export class DryTelegram implements Notifier {
   }
 }
 
-/** Telegram Bot API. Token tidak pernah di-log; diisi manusia lewat env (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). */
+/** Telegram Bot API. The token is never logged; a person sets it through env (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). */
 export class TelegramBot implements Notifier {
   constructor(
     private readonly token: string,
@@ -33,7 +33,7 @@ export class TelegramBot implements Notifier {
   }
 }
 
-/** Galat Telegram Bot API. Hanya status HTTP; URL (yang memuat token) tidak pernah ikut di pesan. */
+/** Telegram Bot API error. HTTP status only; the URL (which contains the token) is never part of the message. */
 export class TelegramError extends Error {
   constructor(readonly status: number) {
     super(`Telegram HTTP ${status}`)
@@ -45,12 +45,12 @@ export interface TelegramUpdate {
   message?: { chat: { id: number; type: string }; text?: string }
 }
 
-/** Pengirim pesan ke chat tertentu (pelanggan Pro). */
+/** Sender of messages to a given chat (Pro subscribers). */
 export interface ChatSender {
   sendMessage(chatId: string, text: string): Promise<void>
 }
 
-/** Telegram Bot API untuk bot Pro: kirim ke chat pelanggan dan membaca update (`/start <kode>`). Token tidak pernah di-log. */
+/** Telegram Bot API for the Pro bot: send to subscriber chats and read updates (`/start <code>`). The token is never logged. */
 export class TelegramApi implements ChatSender {
   constructor(
     private readonly token: string,
@@ -71,16 +71,16 @@ export class TelegramApi implements ChatSender {
     await this.call('sendMessage', { chat_id: chatId, text, disable_web_page_preview: true })
   }
 
-  /** Long polling: menunggu hingga `timeoutSec` detik untuk update baru dengan id >= offset. */
+  /** Long polling: waits up to `timeoutSec` seconds for new updates with id >= offset. */
   getUpdates(offset: number, timeoutSec: number): Promise<TelegramUpdate[]> {
     return this.call('getUpdates', { offset, timeout: timeoutSec, allowed_updates: ['message'] })
   }
 }
 
 /**
- * Kanal cadangan PUBLIK (brief: Telegram sebagai kanal cadangan X). Terkirim bersamaan dengan post publik di X
- * (setelah tunda 15 menit), BUKAN saat persetujuan: alert Pro harus lebih awal dari publik. Mode dry hanya mencatat log:
- * mengirim ke kanal publik sama dengan menerbitkan, jadi hanya terjadi di mode live. Gagal kirim tidak menghentikan pipeline.
+ * PUBLIC backup channel (brief: Telegram as the backup channel for X). Sent together with the public post on X
+ * (after the 15-minute delay), NOT at approval: a Pro alert must be earlier than the public one. Dry mode only logs:
+ * sending to a public channel is publishing, so it only happens in live mode. A send failure does not stop the pipeline.
  */
 export async function mirrorToBackup(opts: { mode: PostMode; notifier?: Notifier }, content: string): Promise<'sent' | 'dry' | 'none' | 'failed'> {
   if (opts.mode === 'dry') {
@@ -92,19 +92,19 @@ export async function mirrorToBackup(opts: { mode: PostMode; notifier?: Notifier
     await opts.notifier.send(content)
     return 'sent'
   } catch (e) {
-    console.error('telegram backup gagal:', e instanceof Error ? e.message : String(e))
+    console.error('telegram backup failed:', e instanceof Error ? e.message : String(e))
     return 'failed'
   }
 }
 
 /**
- * Alert Pro real-time: terkirim saat post disetujui, sedangkan post publik di X baru terbit 15 menit kemudian
- * (jadwal di antrian). Hanya post yang lolos RiskGuard dan disetujui yang pernah sampai ke sini.
- * `notifier` harus berupa chat PRIBADI Pro (TELEGRAM_PRO_CHAT_ID), bukan kanal publik.
+ * Real-time Pro alert: sent when a post is approved, while the public post on X goes out 15 minutes later
+ * (queue schedule). Only posts that passed RiskGuard and were approved ever get here.
+ * `notifier` must be the PRIVATE Pro chat (TELEGRAM_PRO_CHAT_ID), not the public channel.
  */
 export async function approveAndAlert(db: Db, notifier: Notifier, id: number): Promise<void> {
   await approvePost(db, id)
   const post = await getPost(db, id)
-  if (!post) throw new PipelineError(`post ${id} tidak ada`)
+  if (!post) throw new PipelineError(`post ${id} does not exist`)
   await notifier.send(post.content)
 }

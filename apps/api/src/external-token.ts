@@ -11,7 +11,7 @@ export type FetchLike = (url: string, init?: { signal?: AbortSignal; headers?: R
 
 const TIMEOUT_MS = 8000
 const DEXSCREENER_BASE = 'https://api.dexscreener.com'
-/** Pairs with less liquidity than this are ignored when choosing the main pair. [di luar brief] PENDING. */
+/** Pairs with less liquidity than this are ignored when choosing the main pair. [outside brief] PENDING. */
 export const MIN_PAIR_LIQUIDITY_USD = 100
 
 const num = z.number().finite().nonnegative().nullish()

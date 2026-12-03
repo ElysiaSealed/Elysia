@@ -15,7 +15,7 @@ export interface MentionDeps {
 }
 
 export interface Mention {
-  /** id post X yang menyebut Elysia; balasan diarahkan ke post ini. */
+  /** Id of the X post that mentions Elysia; the reply is sent to this post. */
   id: string
   text: string
 }
@@ -26,13 +26,13 @@ export type MentionResult =
 
 const ADDRESS_RE = /0x[a-fA-F0-9]{40}(?![a-fA-F0-9])/
 
-/** Alamat kontrak pertama di mention ("@elysia analisis kontrak 0x…"). Teks lain di mention tidak dipakai. */
+/** First contract address in the mention ("@elysia analyze contract 0x…"). Other text in the mention is not used. */
 export function parseMention(text: string): { address: string } | null {
   const m = ADDRESS_RE.exec(text)
   return m ? { address: m[0] } : null
 }
 
-// Templat "tidak tahu" (tanpa angka, tanpa kata kontras) agar lolos jalur isUnknownReply RiskGuard tanpa disclaimer.
+// "We do not know" template (no numbers, no contrast words) so it passes RiskGuard's isUnknownReply path without a disclaimer.
 export const UNKNOWN_REPLY = 'Not enough data on this contract. Elysia does not guess.'
 const MIN_AGE_SECONDS = 3600
 const NFA = 'Not financial advice.'
@@ -64,9 +64,9 @@ Reply with JSON ONLY: {"text": "<reply text>"}`
 }
 
 /**
- * Balasan untuk mention "@elysia analisis kontrak 0x…". Hanya alamat yang diambil dari mention; teks mention TIDAK pernah
- * dikirim ke LLM (input tak tepercaya, risiko prompt injection). Token tidak dikenal atau berumur < 1 jam dijawab "tidak tahu"
- * (templat tetap, tanpa LLM). Balasan selalu masuk antrian persetujuan (RiskGuard: mention_reply wajib ditinjau).
+ * Reply to an "@elysia analyze contract 0x…" mention. Only the address is taken from the mention; the mention text is NEVER
+ * sent to the LLM (untrusted input, prompt injection risk). Unknown tokens or tokens younger than 1 hour get "we do not know"
+ * (fixed template, no LLM). Replies always enter the approval queue (RiskGuard: mention_reply must be reviewed).
  */
 export async function answerMention(d: MentionDeps, m: Mention, now = new Date()): Promise<MentionResult> {
   const parsed = parseMention(m.text)

@@ -12,16 +12,16 @@ const erc20 = parseAbi(['function balanceOf(address) view returns (uint256)'])
 
 export interface HolderConfig {
   client: Pick<PublicClient, 'readContract'>
-  /** Token $ELYS. Belum ada sebelum launch di Pons V2: tanpa ini benefit holder nonaktif. */
+  /** The $ELYS token. It does not exist before launch: without it holder benefits are off. */
   token: Address
-  /** Saldo minimum (unit terkecil) agar jadi holder. */
+  /** Minimum balance (smallest unit) to count as a holder. */
   threshold: bigint
   decimals: number
   freeAsksPerMonth: number
 }
 
 export interface AuthConfig {
-  /** Domain web yang boleh menandatangani (host, mis. elysia.example atau xyz.vercel.app). */
+  /** Web domains allowed to sign (host, e.g. elysia.example or xyz.vercel.app). */
   domains: string[]
   sessionTtlSeconds: number
   nonceTtlSeconds: number
@@ -32,8 +32,8 @@ export const monthKey = (d: Date) => d.toISOString().slice(0, 7)
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
 export async function createNonce(db: Db, cfg: AuthConfig, now: Date) {
-  await db.delete(authNonces).where(lt(authNonces.expiresAt, now)) // bersihkan yang kedaluwarsa
-  // EIP-4361: nonce hanya huruf dan angka (hex), kalau tidak pembuat pesan di wallet menolaknya.
+  await db.delete(authNonces).where(lt(authNonces.expiresAt, now)) // remove expired entries
+  // EIP-4361: a nonce is letters and digits only (hex), otherwise the wallet's message builder rejects it.
   const nonce = randomBytes(16).toString('hex')
   const expiresAt = new Date(now.getTime() + cfg.nonceTtlSeconds * 1000)
   await db.insert(authNonces).values({ nonce, expiresAt })
@@ -44,12 +44,12 @@ export type VerifyResult =
   | { ok: true; token: string; address: string; expiresAt: string }
   | { ok: false; reason: 'invalid_message' | 'domain_mismatch' | 'bad_signature' | 'bad_nonce' | 'expired_message' }
 
-/** Login SIWE (EIP-4361) untuk wallet EOA: tanda tangan dipulihkan lalu dicocokkan dengan alamat di pesan. */
+/** SIWE (EIP-4361) login for EOA wallets: the signature is recovered and matched against the address in the message. */
 export async function verifyLogin(db: Db, cfg: AuthConfig, req: { message: string; signature: string }, now: Date): Promise<VerifyResult> {
   const m = parseSiweMessage(req.message)
   if (!m.address || !m.nonce || !m.domain || !m.issuedAt) return { ok: false, reason: 'invalid_message' }
   if (!cfg.domains.includes(m.domain)) return { ok: false, reason: 'domain_mismatch' }
-  // Pesan harus baru (<= 10 menit) dan belum kedaluwarsa bila memuat expirationTime.
+  // The message must be recent (<= 10 minutes) and not expired when it has an expirationTime.
   if (now.getTime() - m.issuedAt.getTime() > 10 * 60_000 || m.issuedAt.getTime() - now.getTime() > 60_000) return { ok: false, reason: 'expired_message' }
   if (m.expirationTime && m.expirationTime.getTime() < now.getTime()) return { ok: false, reason: 'expired_message' }
   if (m.notBefore && m.notBefore.getTime() > now.getTime()) return { ok: false, reason: 'expired_message' }
@@ -62,7 +62,7 @@ export async function verifyLogin(db: Db, cfg: AuthConfig, req: { message: strin
   }
   if (recovered.toLowerCase() !== m.address.toLowerCase()) return { ok: false, reason: 'bad_signature' }
 
-  // Nonce sekali pakai: pembaruan atomik hanya berhasil untuk nonce yang ada, belum dipakai, dan belum kedaluwarsa.
+  // Single-use nonce: the atomic update only succeeds for a nonce that exists, is unused and is not expired.
   const used = await db
     .update(authNonces)
     .set({ usedAt: now })
@@ -95,7 +95,7 @@ export async function holderStatus(h: HolderConfig | undefined, address: string)
   try {
     balance = await h.client.readContract({ address: h.token, abi: erc20, functionName: 'balanceOf', args: [address as Address] })
   } catch {
-    // Saldo tidak terbaca: jangan memberi benefit (tidak menebak).
+    // Balance cannot be read: give no benefit (never guess).
     return { enabled: true, isHolder: false, balance: null, threshold: units(h.threshold, h.decimals) }
   }
   return { enabled: true, isHolder: balance >= h.threshold, balance: units(balance, h.decimals), threshold: units(h.threshold, h.decimals) }

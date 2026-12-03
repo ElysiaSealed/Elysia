@@ -22,21 +22,21 @@ export interface ChatResponse {
   usage: Usage
 }
 
-/** Adapter penyedia LLM. Penyedia diganti lewat env tanpa mengubah pemanggil. */
+/** LLM provider adapter. The provider is swapped through env without changing callers. */
 export interface LlmClient {
   chat(req: ChatRequest): Promise<ChatResponse>
 }
 
 export interface LlmPricing {
-  /** USD micro per 1 juta token */
+  /** USD micro per 1 million tokens */
   inPerMTokUsdMicros: bigint
   outPerMTokUsdMicros: bigint
 }
 
 /**
- * Harga SEMENTARA MiMo v2.6 (USD per 1 juta token, dalam USD micro). Sumber: agregator pihak ketiga (OpenRouter dan artikel
- * harga, 2026-10-31), BUKAN halaman harga resmi Xiaomi, dan harga cache-hit diabaikan: biaya tercatat adalah batas atas.
- * Ganti lewat env LLM_PRICE_* begitu harga resmi (atau tagihan nyata) diketahui.
+ * PROVISIONAL MiMo v2.6 prices (USD per 1 million tokens, in USD micro). Source: third-party aggregators (OpenRouter and
+ * price articles, 2026-10-31), NOT Xiaomi's official price page, and cache-hit prices are ignored: recorded cost is an upper
+ * bound. Override with the LLM_PRICE_* env variables once the official price (or a real bill) is known.
  */
 export const MIMO_V26_PRICING: Record<ModelTier, LlmPricing> = {
   small: { inPerMTokUsdMicros: 140_000n, outPerMTokUsdMicros: 280_000n }, // mimo-v2.6-flash: $0,14 / $0,28
@@ -45,7 +45,7 @@ export const MIMO_V26_PRICING: Record<ModelTier, LlmPricing> = {
 
 const priceEnv = z.coerce.bigint().nonnegative().optional()
 
-/** Harga per tier dari env (USD micro per 1 juta token); yang tidak diisi memakai MIMO_V26_PRICING. */
+/** Price per tier from env (USD micro per 1 million tokens); anything unset uses MIMO_V26_PRICING. */
 export function pricingFromEnv(env: Record<string, string | undefined>): Record<ModelTier, LlmPricing> {
   const pick = (name: string, fallback: bigint) => priceEnv.parse(env[name] || undefined) ?? fallback
   const d = MIMO_V26_PRICING
@@ -70,7 +70,7 @@ export interface OpenAiCompatibleConfig {
   apiKey: string
   modelSmall: string
   modelLarge: string
-  /** Harga per tier. Tanpa ini biaya tercatat 0 (jumlah token tetap benar). */
+  /** Price per tier. Without it the recorded cost is 0 (token counts are still correct). */
   pricing?: Record<ModelTier, LlmPricing>
   fetchImpl?: typeof fetch
 }
@@ -80,7 +80,7 @@ const completionSchema = z.object({
   usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }).optional(),
 })
 
-/** API kompatibel OpenAI (Xiaomi MiMo; base URL lewat env LLM_BASE_URL). Kunci API tidak pernah di-log. */
+/** OpenAI-compatible API (base URL from env LLM_BASE_URL). The API key is never logged. */
 export class OpenAiCompatibleLlm implements LlmClient {
   constructor(private readonly cfg: OpenAiCompatibleConfig) {}
 
@@ -111,7 +111,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
   }
 }
 
-/** LLM tiruan untuk test dan selama LLM_API_KEY kosong. */
+/** Mock LLM for tests and while LLM_API_KEY is empty. */
 export class MockLlm implements LlmClient {
   readonly calls: ChatRequest[] = []
   constructor(private readonly handler: (req: ChatRequest, callIndex: number) => string) {}
@@ -123,7 +123,7 @@ export class MockLlm implements LlmClient {
   }
 }
 
-/** Klien LLM dari env (dipakai CLI). Null bila LLM_API_KEY atau LLM_BASE_URL kosong: tidak ada yang dibuat tanpa LLM nyata. */
+/** LLM client from env (used by the CLI). Null when LLM_API_KEY or LLM_BASE_URL is empty: nothing is created without a real LLM. */
 export function llmFromEnv(env: Record<string, string | undefined>): OpenAiCompatibleLlm | null {
   if (!env.LLM_API_KEY || !env.LLM_BASE_URL) return null
   return new OpenAiCompatibleLlm({
@@ -145,7 +145,7 @@ function stripFence(text: string): string {
 }
 
 /**
- * MiMo mendukung JSON mode tetapi bukan json_schema native: output divalidasi zod dan di-retry jika gagal.
+ * JSON mode is used rather than a native json_schema: the output is validated with zod and retried when it fails.
  */
 export async function generateStructured<T>(
   llm: LlmClient,
@@ -156,7 +156,7 @@ export async function generateStructured<T>(
   const usages: Usage[] = []
   let lastError = ''
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const user = attempt === 0 ? req.user : `${req.user}\n\nJawaban sebelumnya tidak valid (${lastError}). Balas HANYA JSON valid sesuai skema.`
+    const user = attempt === 0 ? req.user : `${req.user}\n\nThe previous answer was invalid (${lastError}). Reply with ONLY valid JSON matching the schema.`
     const res = await llm.chat({ ...req, user, json: true })
     usages.push(res.usage)
     try {
@@ -165,5 +165,5 @@ export async function generateStructured<T>(
       lastError = (e instanceof Error ? e.message : 'invalid').slice(0, 200)
     }
   }
-  throw new LlmOutputError(`output LLM tidak valid setelah ${maxRetries + 1} percobaan: ${lastError}`)
+  throw new LlmOutputError(`invalid LLM output after ${maxRetries + 1} attempts: ${lastError}`)
 }

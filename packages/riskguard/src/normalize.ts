@@ -1,12 +1,12 @@
-// Normalisasi tahan evasi: homoglyph, karakter tak terlihat, aksen, leet, huruf berulang, dan karakter sisipan.
-// Catatan: file ini sengaja tanpa escape \u; karakter tak terlihat dibuang lewat \p{Cf} dan daftar code point.
+// Evasion-resistant normalisation: homoglyphs, invisible characters, accents, leet, repeated letters and inserted characters.
+// Note: this file deliberately has no \u escapes; invisible characters are removed with \p{Cf} and a code point list.
 
-/** Karakter yang tampak kosong tetapi bukan kategori Cf. */
+/** Characters that look blank but are not in category Cf. */
 const BLANK_CODEPOINTS = new Set([0x3164, 0x115f, 0x1160, 0x2800, 0x180e, 0x17b4, 0x17b5, 0x034f, 0xffa0])
 const FORMAT_RE = /[\p{Cf}\p{Zl}\p{Zp}]/gu
 const IDEOGRAPHIC_FULL_STOP = 0x3002
 
-// Huruf non-Latin/small caps/bergaris yang tampak seperti Latin.
+// Non-Latin, small caps and struck letters that look Latin.
 const HOMOGLYPHS: Record<string, string> = {
   а: 'a', в: 'b', е: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i', ј: 'j', ѕ: 's',
   ԁ: 'd', һ: 'h', ӏ: 'l', ԛ: 'q', ԝ: 'w', ɡ: 'g',
@@ -17,7 +17,7 @@ const HOMOGLYPHS: Record<string, string> = {
   ı: 'i', ł: 'l', đ: 'd', ø: 'o', ð: 'd', þ: 'p',
 }
 
-/** Buang karakter format/kosong (dipakai juga untuk memeriksa label "Sponsored"). */
+/** Remove format and blank characters (also used to check the "Sponsored" label). */
 export function stripInvisible(input: string): string {
   const s = input.normalize('NFKC').replace(FORMAT_RE, '')
   let out = ''
@@ -25,7 +25,7 @@ export function stripInvisible(input: string): string {
   return out
 }
 
-/** Pandangan dasar: NFKC, tanpa karakter tak terlihat, homoglyph dipetakan, aksen dibuang, huruf kecil. */
+/** Base view: NFKC, no invisible characters, homoglyphs mapped, accents removed, lowercase. */
 export function baseNormalize(input: string): string {
   const s = stripInvisible(input).toLowerCase()
   let out = ''
@@ -37,9 +37,9 @@ const LEET_DIGITS: Record<string, string> = { '0': 'o', '3': 'e', '4': 'a', '5':
 const LEET_SYMBOLS: Record<string, string> = { '@': 'a', $: 's', '!': 'i', '|': 'l' }
 
 /**
- * Varian pembacaan leet. '1' bisa 'i' atau 'l'; simbol (@ $ ! |) bisa huruf atau tanda baca biasa
- * ("borong!" bukan "borongi"), jadi keduanya dicoba. Token angka murni ("531", "411") tidak di-leet
- * supaya data numerik tidak terbaca sebagai kata.
+ * Leet reading variants. '1' can be 'i' or 'l'; symbols (@ $ ! |) can be a letter or ordinary punctuation
+ * ("borong!" is not "borongi"), so both are tried. Pure number tokens ("531", "411") are not de-leeted,
+ * so numeric data is not read as words.
  */
 export function leetVariants(base: string): string[] {
   const tokens = base.split(/\s+/)
@@ -61,19 +61,19 @@ export function leetVariants(base: string): string[] {
   return out
 }
 
-/** "belli" / "beliii" / "sell" -> satu huruf per run, dipakai di teks dan pola agar sebanding. */
+/** "belli" / "beliii" / "sell" -> one letter per run, applied to text and patterns so they are comparable. */
 export function collapseRepeats(s: string): string {
   return s.replace(/(.)\1+/gu, '$1')
 }
 
-/** Kolaps huruf berulang hanya pada kata di dalam sumber regex (tanda baca regex tidak disentuh). */
+/** Collapse repeated letters only in words inside the regex source (regex punctuation is untouched). */
 export function collapsePattern(src: string): string {
   return src.replace(/[a-z]+/g, collapseRepeats)
 }
 
 /**
- * Token alfabet bersih per potongan berspasi: "b.e.l.i" -> "beli", "j*u*a*l" -> "jual".
- * Potongan tanpa huruf dibuang.
+ * Clean alphabetic tokens per space-separated chunk: "b.e.l.i" -> "beli", "j*u*a*l" -> "jual".
+ * Chunks without letters are dropped.
  */
 export function cleanTokens(leeted: string): string[] {
   return leeted
@@ -82,12 +82,12 @@ export function cleanTokens(leeted: string): string[] {
     .filter((t) => t.length > 0)
 }
 
-/** Token huruf dengan pemisah apa pun ("pasti/naik", "all-in", "ape_in" -> kata terpisah). */
+/** Letter tokens with any separator ("pasti/naik", "all-in", "ape_in" -> separate words). */
 export function letterTokens(leeted: string): string[] {
   return leeted.split(/[^a-z]+/).filter((t) => t.length > 0)
 }
 
-/** Gabungkan run >= 2 token pendek (<= 3 huruf): "pa sti" -> "pasti", "p a s t i" -> "pasti". */
+/** Join runs of 2 or more short tokens (<= 3 letters): "pa sti" -> "pasti", "p a s t i" -> "pasti". */
 export function mergeShortRuns(tokens: string[]): string[] {
   const out: string[] = []
   let run: string[] = []

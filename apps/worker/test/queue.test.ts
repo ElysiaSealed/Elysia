@@ -39,7 +39,7 @@ async function insertPrediction(over: Partial<typeof predictions.$inferInsert> =
   return row!.id
 }
 
-describe.skipIf(!dbUp)('antrian persetujuan', () => {
+describe.skipIf(!dbUp)('approval queue', () => {
   beforeAll(() => undefined)
   beforeEach(async () => {
     await db.delete(proAlerts)
@@ -54,18 +54,18 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
   const summary = (text: string) =>
     ({ kind: 'daily_summary', mode: 'dry', now: T0, input: { type: 'daily_summary', text, dataComplete: true } }) as const
 
-  it('post aman masuk pending_approval (mode all) dan dijadwalkan +15 menit', async () => {
-    const r = await enqueuePost(db, summary('Selisih DEX vs oracle NVDA 0.4%.'))
+  it('a safe post becomes pending_approval (mode all) and is scheduled +15 minutes', async () => {
+    const r = await enqueuePost(db, summary('DEX vs oracle gap NVDA 0.4%.'))
     expect(r.status).toBe('pending_approval')
     const post = await getPost(db, r.id)
     expect(post?.scheduledAt?.getTime()).toBe(T0.getTime() + PUBLIC_POST_DELAY_MS)
     expect(post?.mode).toBe('dry')
   })
 
-  it('APPROVAL_MODE=risky: post aman langsung approved (dan jadi alert Pro), balasan mention tetap menunggu manusia, yang diblokir tetap ditolak', async () => {
+  it('APPROVAL_MODE=risky: a safe post is approved at once (and becomes a Pro alert), mention replies still wait for a human, blocked ones stay rejected', async () => {
     configureRiskGuard({ approvalMode: 'risky' })
     try {
-      const ok = await enqueuePost(db, summary('Selisih DEX vs oracle NVDA 0.4%.'))
+      const ok = await enqueuePost(db, summary('DEX vs oracle gap NVDA 0.4%.'))
       expect(ok.status).toBe('approved')
       expect((await db.select().from(proAlerts)).map((a) => a.postId)).toEqual([ok.id])
       const reply = await enqueuePost(db, {
@@ -81,7 +81,7 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
     }
   })
 
-  it('post yang diblokir RiskGuard langsung rejected dan tidak bisa disetujui', async () => {
+  it('a post blocked by RiskGuard is rejected at once and cannot be approved', async () => {
     const r = await enqueuePost(db, summary('Sekarang waktunya beli NVDA'))
     expect(r.status).toBe('rejected')
     expect(r.decision.reasons).toContain('ADVICE_PHRASE')
@@ -90,30 +90,30 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
     expect((await getPost(db, r.id))?.status).toBe('rejected')
   })
 
-  it('setiap keputusan dicatat di riskguard_log tanpa teks asli', async () => {
+  it('every decision is recorded in riskguard_log without the original text', async () => {
     await enqueuePost(db, summary('Sekarang waktunya beli NVDA'))
-    await enqueuePost(db, summary('Selisih DEX vs oracle NVDA 0.4%.'))
+    await enqueuePost(db, summary('DEX vs oracle gap NVDA 0.4%.'))
     const logs = await db.select().from(riskguardLog)
     expect(logs).toHaveLength(2)
     expect(logs.map((l) => l.allowed).sort()).toEqual([false, true])
     expect(JSON.stringify(logs)).not.toContain('beli NVDA')
   })
 
-  it('mode risky: ringkasan aman langsung approved', async () => {
-    const r = await enqueuePost(db, { ...summary('Selisih DEX vs oracle NVDA 0.4%.'), riskguardConfig: { approvalMode: 'risky' } })
+  it('mode risky: a safe summary is approved at once', async () => {
+    const r = await enqueuePost(db, { ...summary('DEX vs oracle gap NVDA 0.4%.'), riskguardConfig: { approvalMode: 'risky' } })
     expect(r.status).toBe('approved')
   })
 
-  it('approve lalu dueForPublish hanya setelah jadwal lewat', async () => {
-    const r = await enqueuePost(db, summary('Selisih DEX vs oracle NVDA 0.4%.'))
+  it('approve, then dueForPublish only after the scheduled time', async () => {
+    const r = await enqueuePost(db, summary('DEX vs oracle gap NVDA 0.4%.'))
     await approvePost(db, r.id, T0)
     expect(await dueForPublish(db, new Date(T0.getTime() + PUBLIC_POST_DELAY_MS - 1))).toHaveLength(0)
     expect(await dueForPublish(db, new Date(T0.getTime() + PUBLIC_POST_DELAY_MS))).toHaveLength(1)
   })
 
-  it('persetujuan terlambat: jadwal publik 15 menit sejak DISETUJUI, dan alert Pro memuat jadwal itu', async () => {
-    const r = await enqueuePost(db, summary('Selisih DEX vs oracle NVDA 0.4%.'))
-    const approvedAt = new Date(T0.getTime() + 2 * 3_600_000) // disetujui 2 jam setelah dibuat
+  it('late approval: the public time is 15 minutes after APPROVAL, and the Pro alert carries it', async () => {
+    const r = await enqueuePost(db, summary('DEX vs oracle gap NVDA 0.4%.'))
+    const approvedAt = new Date(T0.getTime() + 2 * 3_600_000) // approved 2 hours after creation
     await approvePost(db, r.id, approvedAt)
     const due = approvedAt.getTime() + PUBLIC_POST_DELAY_MS
     expect(await dueForPublish(db, new Date(due - 1))).toHaveLength(0)
@@ -126,8 +126,8 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
     configurePostGap(120 * 60_000)
     try {
       const risky = { now: T0, riskguardConfig: { approvalMode: 'risky' } } as const
-      await enqueuePost(db, { ...summary('Selisih DEX vs oracle NVDA 0.4%.'), ...risky })
-      const b = await enqueuePost(db, { ...summary('Selisih DEX vs oracle ETH 0.3%.'), ...risky })
+      await enqueuePost(db, { ...summary('DEX vs oracle gap NVDA 0.4%.'), ...risky })
+      const b = await enqueuePost(db, { ...summary('DEX vs oracle gap ETH 0.3%.'), ...risky })
       const slot = T0.getTime() + PUBLIC_POST_DELAY_MS + 120 * 60_000
       expect((await getPost(db, b.id))?.scheduledAt?.getTime()).toBe(slot)
       await releaseDueAlerts(db, new Date(slot - PUBLIC_POST_DELAY_MS - 1))
@@ -147,16 +147,16 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
       const postedAt = new Date(T0.getTime() - 45 * 60_000)
       await db.insert(postQueue).values({ ...row, status: 'posted', postedAt })
       await db.insert(postQueue).values({ ...row, status: 'approved', scheduledAt: new Date(T0.getTime() + PUBLIC_POST_DELAY_MS) })
-      const r = await enqueuePost(db, { ...summary('Selisih DEX vs oracle ETH 0.3%.'), riskguardConfig: { approvalMode: 'risky' } })
+      const r = await enqueuePost(db, { ...summary('DEX vs oracle gap ETH 0.3%.'), riskguardConfig: { approvalMode: 'risky' } })
       expect((await getPost(db, r.id))?.scheduledAt?.getTime()).toBe(postedAt.getTime() + 2 * 120 * 60_000)
     } finally {
       configurePostGap(POST_GAP_MS)
     }
   })
 
-  it('slot: dua post disetujui bersamaan terbit berjarak 30 menit, dan alert memuat jam yang sama', async () => {
-    const a = await enqueuePost(db, { ...summary('Selisih DEX vs oracle NVDA 0.4%.'), kind: 'pulse', now: T0, riskguardConfig: { approvalMode: 'risky' } })
-    const b = await enqueuePost(db, { ...summary('Selisih DEX vs oracle ETH 0.3%.'), kind: 'pulse', now: T0, riskguardConfig: { approvalMode: 'risky' } })
+  it('slots: two posts approved together publish 30 minutes apart, and the alert carries the same time', async () => {
+    const a = await enqueuePost(db, { ...summary('DEX vs oracle gap NVDA 0.4%.'), kind: 'pulse', now: T0, riskguardConfig: { approvalMode: 'risky' } })
+    const b = await enqueuePost(db, { ...summary('DEX vs oracle gap ETH 0.3%.'), kind: 'pulse', now: T0, riskguardConfig: { approvalMode: 'risky' } })
     const [pa, pb] = [await getPost(db, a.id), await getPost(db, b.id)]
     expect(pa?.scheduledAt?.getTime()).toBe(T0.getTime() + PUBLIC_POST_DELAY_MS)
     expect(pb?.scheduledAt?.getTime()).toBe(T0.getTime() + PUBLIC_POST_DELAY_MS + POST_GAP_MS)
@@ -165,11 +165,11 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
     expect(alert?.publicAt?.getTime()).toBe(pb?.scheduledAt?.getTime())
   })
 
-  it('slot: prediksi dan ringkasan harian didahulukan dari pulse yang belum dialert, pulse digeser', async () => {
-    const pulse = await enqueuePost(db, { ...summary('Selisih DEX vs oracle NVDA 0.4%.'), kind: 'pulse', now: T0, riskguardConfig: { approvalMode: 'risky' } })
-    const frozen = await getPost(db, pulse.id) // jadwal T0+15 menit: alert sudah keluar, tidak digeser
+  it('slots: predictions and daily summaries go ahead of a pulse not yet alerted; the pulse moves', async () => {
+    const pulse = await enqueuePost(db, { ...summary('DEX vs oracle gap NVDA 0.4%.'), kind: 'pulse', now: T0, riskguardConfig: { approvalMode: 'risky' } })
+    const frozen = await getPost(db, pulse.id) // scheduled at T0+15 minutes: the alert is already out, so it is not moved
     const later = new Date(T0.getTime() + 20 * 60_000)
-    const p2 = await enqueuePost(db, { ...summary('Selisih DEX vs oracle ETH 0.3%.'), kind: 'pulse', now: later, riskguardConfig: { approvalMode: 'risky' } })
+    const p2 = await enqueuePost(db, { ...summary('DEX vs oracle gap ETH 0.3%.'), kind: 'pulse', now: later, riskguardConfig: { approvalMode: 'risky' } })
     const daily = await enqueuePost(db, { ...summary('Stock Token NVDA oracle $161.40.'), now: later, riskguardConfig: { approvalMode: 'risky' } })
     const [rf, rp, rd] = [await getPost(db, pulse.id), await getPost(db, p2.id), await getPost(db, daily.id)]
     expect(rf?.scheduledAt?.getTime()).toBe(frozen?.scheduledAt?.getTime())
@@ -177,44 +177,44 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
     expect(rp?.scheduledAt?.getTime()).toBe(rd!.scheduledAt!.getTime() + POST_GAP_MS)
   })
 
-  it('reject menghapus dari daftar pending; tidak bisa approve dua kali', async () => {
-    const r = await enqueuePost(db, summary('Selisih DEX vs oracle NVDA 0.4%.'))
+  it('reject removes it from the pending list; it cannot be approved twice', async () => {
+    const r = await enqueuePost(db, summary('DEX vs oracle gap NVDA 0.4%.'))
     await rejectPost(db, r.id)
     expect(await listPending(db)).toHaveLength(0)
     await expect(approvePost(db, r.id)).rejects.toThrow(PipelineError)
   })
 
-  describe('prediksi harus ter-commit sebelum masuk antrian', () => {
+  describe('a prediction must be committed before it enters the queue', () => {
     const predInput = (text: string) => ({ type: 'prediction', text, dataComplete: true }) as const
     const text = `NVDA diprediksi ditutup lebih tinggi dalam 7 hari. ${NFA}`
 
-    it('tanpa predictionId ditolak', async () => {
+    it('rejected without predictionId', async () => {
       await expect(enqueuePost(db, { kind: 'prediction', mode: 'dry', input: predInput(text) })).rejects.toThrow(PipelineError)
     })
 
-    it('prediksi draft (belum commit) ditolak', async () => {
+    it('a draft (uncommitted) prediction is rejected', async () => {
       const id = await insertPrediction({ status: 'draft' })
       await expect(enqueuePost(db, { kind: 'prediction', mode: 'dry', predictionId: id, input: predInput(text) })).rejects.toThrow(
-        /belum ter-commit/,
+        /not committed/,
       )
       expect(await db.select().from(postQueue)).toHaveLength(0)
     })
 
-    it('status committed tanpa tx hash ditolak', async () => {
+    it('committed status without a tx hash is rejected', async () => {
       const id = await insertPrediction({ status: 'committed', commitTxHash: null })
       await expect(enqueuePost(db, { kind: 'prediction', mode: 'dry', predictionId: id, input: predInput(text) })).rejects.toThrow(
         PipelineError,
       )
     })
 
-    it('prediksi committed dengan tx hash diterima', async () => {
+    it('a committed prediction with a tx hash is accepted', async () => {
       const id = await insertPrediction({ status: 'committed', commitTxHash: `0x${'ab'.repeat(32)}` })
       const r = await enqueuePost(db, { kind: 'prediction', mode: 'dry', predictionId: id, input: predInput(text) })
       expect(r.status).toBe('pending_approval')
       expect((await getPost(db, r.id))?.predictionId).toBe(id)
     })
 
-    it('angka yang tidak ada di fakta tool result ditolak; yang ada diterima', async () => {
+    it('numbers not in the tool result facts are rejected; present ones are accepted', async () => {
       const id = await insertPrediction({ status: 'committed', commitTxHash: `0x${'ab'.repeat(32)}` })
       const bad = await enqueuePost(db, {
         kind: 'prediction',
@@ -234,7 +234,7 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
       expect(good.status).toBe('pending_approval')
     })
 
-    it('prediksi committed tapi teks melanggar RiskGuard tetap rejected', async () => {
+    it('a committed prediction whose text breaks RiskGuard stays rejected', async () => {
       const id = await insertPrediction({ status: 'committed', commitTxHash: `0x${'ab'.repeat(32)}` })
       const r = await enqueuePost(db, { kind: 'prediction', mode: 'dry', predictionId: id, input: predInput('NVDA pasti naik') })
       expect(r.status).toBe('rejected')
@@ -242,5 +242,5 @@ describe.skipIf(!dbUp)('antrian persetujuan', () => {
   })
 })
 
-// Memastikan tipe Db tetap kompatibel dengan createDb.
+// Makes sure the Db type stays compatible with createDb.
 export type _Check = Db

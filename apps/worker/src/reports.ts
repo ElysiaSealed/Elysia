@@ -10,15 +10,15 @@ import { DEFAULT_MAX_STALE_SECONDS, formatUsd, priceChange, type FeedHistory, ty
 import { enqueuePost, type Db, type PostMode } from './queue'
 
 export interface ReportConfig {
-  /** Jam UTC paling awal ringkasan Stock Token dibuat. */
+  /** Earliest UTC hour for the Stock Token summary. */
   summaryHourUtc: number
-  /** Jam UTC paling awal laporan Pons V2 dibuat. */
+  /** Earliest UTC hour for the Pons V2 report. */
   ponsHourUtc: number
-  /** Stock Token yang diringkas (feed Chainlink dibaca dari RPC oracle, biasanya mainnet). */
+  /** Stock Tokens to summarise (Chainlink feeds read from the oracle RPC, usually mainnet). */
   stockAssets: readonly OracleAsset[]
-  /** Batas percobaan per jenis per hari UTC (draft ditolak RiskGuard atau LLM gagal). */
+  /** Attempt limit per kind per UTC day (draft rejected by RiskGuard or LLM failure). */
   maxAttemptsPerDay: number
-  /** Jeda minimum antar percobaan (ms), supaya kegagalan tidak membakar token LLM tiap siklus. */
+  /** Minimum gap between attempts (ms), so failures do not burn LLM tokens every cycle. */
   minRetryMs: number
 }
 
@@ -27,10 +27,10 @@ export interface ReportDeps {
   llm: LlmClient
   mode: PostMode
   history: FeedHistory
-  /** Harga DEX untuk selisih terhadap oracle (opsional; tanpa ini ringkasan tidak membahas DEX). */
+  /** DEX price for the gap against the oracle (optional; without it the summary does not discuss the DEX). */
   dex?: DexSource
   cfg: ReportConfig
-  /** Waktu percobaan terakhir per jenis (di memori). */
+  /** Time of the last attempt per kind (in memory). */
   state: Map<string, number>
 }
 
@@ -51,8 +51,8 @@ async function writeText(d: ReportDeps, user: string): Promise<string> {
 }
 
 /**
- * Satu laporan per jenis per hari UTC. Urutan wajib brief: data -> LLM -> RiskGuard (di enqueuePost) -> antrian persetujuan.
- * Idempoten dan aman dipanggil tiap siklus: post yang ditolak RiskGuard tidak dihitung "selesai" (boleh dicoba lagi, dibatasi).
+ * One report per kind per UTC day. Required order: data -> LLM -> RiskGuard (in enqueuePost) -> approval queue.
+ * Idempotent and safe to call every cycle: a post rejected by RiskGuard does not count as done (it may be retried, with a limit).
  */
 async function runOnce(d: ReportDeps, kind: string, hourUtc: number, now: Date, build: () => Promise<Built | null>): Promise<ReportStep> {
   if (now.getUTCHours() < hourUtc) return 'not_yet'
@@ -77,32 +77,32 @@ async function runOnce(d: ReportDeps, kind: string, hourUtc: number, now: Date, 
   return r.status === 'rejected' ? 'blocked' : 'queued'
 }
 
-/** Selisih DEX vs oracle. Gagal, tidak ada pool yang cukup dalam, atau selisih tidak wajar (> 20%) = null: tidak dibahas. */
+/** DEX vs oracle gap. Failure, no deep enough pool, or an implausible gap (> 20%) = null: not discussed. */
 async function dexFor(d: ReportDeps, a: OracleAsset, oracle: { answer: bigint; decimals: number }): Promise<{ price: string; gapBps: number } | null> {
   if (!d.dex) return null
-  // Kegagalan DEX tidak menggagalkan ringkasan, tetapi alasannya dicatat di log supaya tidak diam-diam (tanpa data rahasia).
+  // A DEX failure does not fail the summary, but the reason is logged so it is not silent (no secret data).
   try {
     const q = await d.dex(a.asset)
     if (!q) {
-      console.warn(`worker: DEX ${a.symbol}: tidak ada pool yang cukup dalam atau data tidak terbaca; ringkasan tanpa DEX`)
+      console.warn(`worker: DEX ${a.symbol}: no deep enough pool or unreadable data; summary without DEX`)
       return null
     }
     const gap = dexGapBps(q.priceE8, oracle.answer, oracle.decimals)
     if (gap === null || Math.abs(gap) > MAX_PLAUSIBLE_GAP_BPS) {
-      console.warn(`worker: DEX ${a.symbol}: selisih ${gap} bps di luar batas wajar; dibuang`)
+      console.warn(`worker: DEX ${a.symbol}: gap of ${gap} bps is outside the plausible range; dropped`)
       return null
     }
     return { price: `$${formatUsd(q.priceE8, 8)}`, gapBps: gap }
   } catch (e) {
-    // Pesan ringkas viem ("RPC Request failed") menyembunyikan penyebab; sertakan detail dan penyebabnya.
+    // viem's short message ("RPC Request failed") hides the cause; include the details and the cause.
     const x = e as { shortMessage?: string; details?: string; message?: string; cause?: { message?: string; status?: number } }
     const detail = [x.shortMessage ?? x.message, x.details, x.cause?.status ? `HTTP ${x.cause.status}` : x.cause?.message].filter(Boolean).join(' | ')
-    console.warn(`worker: DEX ${a.symbol} gagal: ${detail.slice(0, 240)}`)
+    console.warn(`worker: DEX ${a.symbol} failed: ${detail.slice(0, 240)}`)
     return null
   }
 }
 
-/** Ringkasan Stock Token: harga oracle, perubahan dalam jendela ~24 jam, dan transfer whale dari indexer. DEX vs oracle belum tersedia. */
+/** Stock Token summary: oracle price, change over a ~24 hour window, and whale transfers from the indexer. */
 export async function buildSummary(d: ReportDeps, now: Date): Promise<Built | null> {
   const items: StockSummaryItem[] = []
   const nowSec = BigInt(Math.floor(now.getTime() / 1000))
@@ -111,7 +111,7 @@ export async function buildSummary(d: ReportDeps, now: Date): Promise<Built | nu
     try {
       latest = await d.history.latest(a.feed)
     } catch {
-      continue // feed gagal dibaca: dilewati, tidak ditebak
+      continue // feed failed to read: skipped, never guessed
     }
     if (latest.answer <= 0n || latest.updatedAt === 0n || nowSec - latest.updatedAt > BigInt(DEFAULT_MAX_STALE_SECONDS)) continue
     const change = await priceChange(d.history, a.feed)
@@ -129,23 +129,23 @@ export async function buildSummary(d: ReportDeps, now: Date): Promise<Built | nu
   return { text: await writeText(d, buildSummaryPrompt(items)), facts: summaryFacts(items), tokens: [] }
 }
 
-/** Teks dan fakta dari data Pons yang sudah dimuat. Dipakai laporan harian dan pulse. */
+/** Text and facts from already loaded Pons data. Used by the daily report and pulse. */
 export async function buildPonsFrom(d: ReportDeps, data: PonsReportData): Promise<Built> {
   const tokens = [...(data.top ? [data.top.token] : []), ...data.graduated].map((t) => ({ address: t.address, ageSeconds: t.ageSeconds }))
   return { text: await writeText(d, buildPonsPrompt(data)), facts: ponsFacts(data), tokens }
 }
 
-/** Post pulse satu token: graduation. Hanya membahas token itu. */
+/** Single-token pulse post: graduation. Discusses that token only. */
 export async function buildGraduationFrom(d: ReportDeps, t: TokenFacts): Promise<Built> {
   return { text: await writeText(d, buildGraduationPrompt(t)), facts: graduationFacts(t), tokens: [{ address: t.address, ageSeconds: t.ageSeconds }] }
 }
 
-/** Post pulse satu token: launch paling ramai. Hanya membahas token itu. */
+/** Single-token pulse post: most active launch. Discusses that token only. */
 export async function buildLaunchFrom(d: ReportDeps, t: TokenFacts, trades24h: number): Promise<Built> {
   return { text: await writeText(d, buildLaunchPrompt(t, trades24h)), facts: launchFacts(t, trades24h), tokens: [{ address: t.address, ageSeconds: t.ageSeconds }] }
 }
 
-/** Laporan Pons V2: launch paling ramai 24 jam terakhir (+ red flag) dan graduation. Token < 1 jam tidak pernah dibahas. */
+/** Pons V2 report: most active launch of the last 24 hours (with red flags) and graduations. Tokens under 1 hour old are never discussed. */
 async function buildPons(d: ReportDeps, now: Date): Promise<Built | null> {
   const h = await loadPonsHighlights(d.db, now)
   if (!h.top && h.graduated.length === 0) return null
@@ -157,8 +157,8 @@ export async function runDailyReports(d: ReportDeps, now = new Date()): Promise<
     try {
       return await runOnce(d, kind, hour, now, build)
     } catch (e) {
-      // Satu laporan gagal (mis. LLM) tidak boleh menghentikan yang lain atau siklus worker.
-      console.error(`worker: laporan ${kind} gagal:`, e instanceof Error ? e.message : String(e))
+      // One failing report (e.g. LLM) must not stop the others or the worker cycle.
+      console.error(`worker: ${kind} report failed:`, e instanceof Error ? e.message : String(e))
       return 'error'
     }
   }

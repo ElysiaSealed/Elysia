@@ -35,7 +35,7 @@ const err = (description: string) => ({
   content: { 'application/json': { schema: { type: 'object', properties: { error: { type: 'string' } }, required: ['error'] } } },
 })
 
-/** Spesifikasi OpenAPI; dibuat dari skema zod yang sama dengan yang memvalidasi response dan fixture. */
+/** OpenAPI specification; generated from the same zod schemas that validate responses and fixtures. */
 export function buildOpenApi() {
   return {
     openapi: '3.0.3',
@@ -43,70 +43,70 @@ export function buildOpenApi() {
       title: 'Elysia API',
       version: '0.1.0',
       description:
-        'API publik Elysia. Nilai mentah dan terformat tersedia berdampingan; setiap commit menyertakan link Blockscout. Waktu dalam UTC (ISO 8601).',
+        'Elysia public API. Raw and formatted values are provided side by side; every commit includes a Blockscout link. Times are in UTC (ISO 8601).',
     },
     paths: {
-      '/healthz': { get: { summary: 'Cek hidup', responses: { '200': { description: 'OK' } } } },
+      '/healthz': { get: { summary: 'Liveness check', responses: { '200': { description: 'OK' } } } },
       '/proof': {
         get: {
-          summary: 'Proof of Intelligence: win rate, rata-rata return, Prediction of the Day berjalan, riwayat terbaru',
-          responses: { '200': ok('Ringkasan rekam jejak', proofResponseSchema) },
+          summary: 'Proof of Intelligence: win rate, average return, the running Prediction of the Day, recent history',
+          responses: { '200': ok('Track record summary', proofResponseSchema) },
         },
       },
       '/predictions/{id}': {
         get: {
-          summary: 'Satu prediksi menurut id ElysiaLedger. Teks dan salt baru terlihat setelah reveal.',
+          summary: 'One prediction by ElysiaLedger id. Text and salt are only visible after reveal.',
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', minimum: 0 } }],
-          responses: { '200': ok('Prediksi', predictionResponseSchema), '400': err('id tidak valid'), '404': err('tidak ditemukan') },
+          responses: { '200': ok('Prediction', predictionResponseSchema), '400': err('invalid id'), '404': err('not found') },
         },
       },
       '/rug-radar': {
-        get: { summary: 'Launch Pons V2 terbaru dengan red flag', responses: { '200': ok('Daftar launch', rugRadarResponseSchema) } },
+        get: { summary: 'Latest launches with red flags', responses: { '200': ok('Launch list', rugRadarResponseSchema) } },
       },
       '/market': {
-        get: { summary: 'Harga Stock Token: oracle vs DEX, perubahan dan seri 24 jam', responses: { '200': ok('Harga per aset', marketResponseSchema) } },
+        get: { summary: 'Stock Token price: oracle vs DEX, change and 24-hour series', responses: { '200': ok('Price per asset', marketResponseSchema) } },
       },
       '/leaderboard': {
         get: {
-          summary: 'Elysia vs KOL: leaderboard akurasi. Hanya KOL yang bersedia dinilai; peringkat butuh minimal minScored call ternilai.',
-          responses: { '200': ok('Peringkat akurasi', leaderboardResponseSchema) },
+          summary: 'Elysia vs KOLs: accuracy leaderboard. Only KOLs who agreed to be scored; a rank needs at least minScored scored calls.',
+          responses: { '200': ok('Accuracy ranking', leaderboardResponseSchema) },
         },
       },
       '/pricing': {
         get: { summary: 'Public prices (USDC on Elysium, USDG on Robinhood Chain): Pro, Ask, Signals API and Sponsored report. Edited through env vars.', responses: { '200': ok('Pricing overview', pricingResponseSchema) } },
       },
       '/burn': {
-        get: { summary: 'Burn tracker $ELYS (burn contract history)', responses: { '200': ok('Total dan riwayat burn', burnResponseSchema) } },
+        get: { summary: 'Burn tracker $ELYS (burn contract history)', responses: { '200': ok('Burn total and history', burnResponseSchema) } },
       },
       '/auth/nonce': {
-        get: { summary: 'Login wallet (SIWE): nonce sekali pakai. Mati sampai PAID_FEATURES_ENABLED=true.', responses: { '200': { description: 'Nonce', content: { 'application/json': { schema: schema(nonceResponseSchema) } } }, '503': err('fitur belum aktif') } },
+        get: { summary: 'Wallet login (SIWE): single-use nonce. Off until PAID_FEATURES_ENABLED=true.', responses: { '200': { description: 'Nonce', content: { 'application/json': { schema: schema(nonceResponseSchema) } } }, '503': err('feature not enabled') } },
       },
       '/auth/verify': {
         post: {
-          summary: 'Verifikasi pesan SIWE + tanda tangan, lalu buat sesi bearer.',
+          summary: 'Verify the SIWE message and signature, then create a bearer session.',
           requestBody: { required: true, content: { 'application/json': { schema: schema(verifyRequestSchema) } } },
           responses: {
-            '200': { description: 'Sesi', content: { 'application/json': { schema: schema(sessionResponseSchema) } } },
-            '400': err('body tidak valid'),
+            '200': { description: 'Session', content: { 'application/json': { schema: schema(sessionResponseSchema) } } },
+            '400': err('invalid body'),
             '401': err('invalid_message, domain_mismatch, bad_signature, bad_nonce, expired_message'),
-            '503': err('fitur belum aktif'),
+            '503': err('feature not enabled'),
           },
         },
       },
       '/auth/logout': {
-        post: { summary: 'Akhiri sesi (header Authorization: Bearer).', responses: { '204': { description: 'Selesai' }, '503': err('fitur belum aktif') } },
+        post: { summary: 'End the session (Authorization: Bearer header).', responses: { '204': { description: 'Done' }, '503': err('feature not enabled') } },
       },
       '/me': {
         get: {
-          summary: 'Profil sesi: status holder $ELYS dan benefit (alert lebih cepat, kredit Ask gratis).',
+          summary: 'Session profile: $ELYS holder status and benefits (faster alerts, free Ask credits).',
           parameters: [{ name: 'authorization', in: 'header', required: true, schema: { type: 'string' } }],
-          responses: { '200': { description: 'Profil', content: { 'application/json': { schema: schema(meResponseSchema) } } }, '401': err('login_required'), '503': err('fitur belum aktif') },
+          responses: { '200': { description: 'Profile', content: { 'application/json': { schema: schema(meResponseSchema) } } }, '401': err('login_required'), '503': err('feature not enabled') },
         },
       },
       '/pro/plan': {
         get: {
           summary: 'Elysia Pro: price, period length, recipient, payment token and chain. Off until PAID_FEATURES_ENABLED=true.',
-          responses: { '200': ok('Rencana Pro', proPlanResponseSchema), '503': err('fitur berbayar belum aktif') },
+          responses: { '200': ok('Rencana Pro', proPlanResponseSchema), '503': err('paid features not enabled') },
         },
       },
       '/pro/subscribe': {
@@ -115,55 +115,55 @@ export function buildOpenApi() {
           parameters: [{ name: 'authorization', in: 'header', required: true, schema: { type: 'string' } }],
           requestBody: { required: true, content: { 'application/json': { schema: schema(proSubscribeRequestSchema) } } },
           responses: {
-            '200': { description: 'Langganan aktif', content: { 'application/json': { schema: schema(proSubscribeResponseSchema) } } },
-            '400': err('body tidak valid'),
+            '200': { description: 'Active subscription', content: { 'application/json': { schema: schema(proSubscribeResponseSchema) } } },
+            '400': err('invalid body'),
             '401': err('login_required'),
-            '402': err('pembayaran tidak sah: tx_not_found, tx_failed, no_payment, underpaid'),
+            '402': err('invalid payment: tx_not_found, tx_failed, no_payment, underpaid'),
             '403': err('payer_mismatch'),
             '409': err('payment_already_used'),
-            '503': err('fitur berbayar belum aktif'),
+            '503': err('paid features not enabled'),
           },
         },
       },
       '/pro/telegram/link': {
         post: {
-          summary: 'Kode sekali pakai (10 menit) untuk menautkan chat Telegram pribadi: kirim `/start <kode>` ke bot. Hanya pelanggan aktif.',
+          summary: 'Single-use code (10 minutes) to link a private Telegram chat: send `/start <code>` to the bot. Active subscribers only.',
           parameters: [{ name: 'authorization', in: 'header', required: true, schema: { type: 'string' } }],
           responses: {
-            '200': { description: 'Kode tautan', content: { 'application/json': { schema: schema(telegramLinkResponseSchema) } } },
+            '200': { description: 'Link code', content: { 'application/json': { schema: schema(telegramLinkResponseSchema) } } },
             '401': err('login_required'),
             '402': err('subscription_required'),
-            '503': err('paid_features_disabled atau telegram_not_configured'),
+            '503': err('paid_features_disabled or telegram_not_configured'),
           },
         },
       },
       '/pro/telegram/unlink': {
         post: {
-          summary: 'Putuskan chat Telegram dari alamat sesi.',
+          summary: 'Unlink the Telegram chat from the session address.',
           parameters: [{ name: 'authorization', in: 'header', required: true, schema: { type: 'string' } }],
-          responses: { '204': { description: 'Selesai' }, '401': err('login_required'), '503': err('fitur berbayar belum aktif') },
+          responses: { '204': { description: 'Done' }, '401': err('login_required'), '503': err('paid features not enabled') },
         },
       },
       '/alerts/stream': {
         get: {
           summary:
-            'Alert Pro real-time (Server-Sent Events). Alert terkirim saat post disetujui, 15 menit sebelum post publik di Telegram. Event `alert` berisi JSON AlertEvent. Tanpa Last-Event-ID stream dimulai dari alert terbaru; dengan itu melanjutkan dari id tersebut. Butuh langganan aktif.',
+            'Real-time Pro alerts (Server-Sent Events). An alert is sent when a post is approved, 15 minutes before the public Telegram post. The `alert` event carries AlertEvent JSON. Without Last-Event-ID the stream starts at the latest alert; with it, it resumes from that id. Needs an active subscription.',
           parameters: [
             { name: 'authorization', in: 'header', required: true, schema: { type: 'string' } },
             { name: 'last-event-id', in: 'header', required: false, schema: { type: 'integer', minimum: 0 } },
           ],
           responses: {
-            '200': { description: 'text/event-stream; setiap event `alert` membawa AlertEvent', content: { 'text/event-stream': { schema: schema(alertEventSchema) } } },
+            '200': { description: 'text/event-stream; every `alert` event carries an AlertEvent', content: { 'text/event-stream': { schema: schema(alertEventSchema) } } },
             '401': err('login_required'),
             '402': err('subscription_required'),
-            '503': err('fitur berbayar belum aktif'),
+            '503': err('paid features not enabled'),
           },
         },
       },
       '/ask/plan': {
         get: {
           summary: 'Ask Elysia: price, recipient, payment token and chain, so the web can pay straight from a wallet. Off until PAID_FEATURES_ENABLED=true.',
-          responses: { '200': ok('Rencana Ask Elysia', askPlanResponseSchema), '503': err('fitur berbayar belum aktif') },
+          responses: { '200': ok('Rencana Ask Elysia', askPlanResponseSchema), '503': err('paid features not enabled') },
         },
       },
       '/ask': {
@@ -188,16 +188,16 @@ export function buildOpenApi() {
       },
       '/signals': {
         get: {
-          summary: 'Signals API (berbayar): feed post publik Elysia. Butuh header x-api-key; mati sampai PAID_FEATURES_ENABLED=true.',
+          summary: 'Signals API (paid): feed of Elysia public posts. Needs the x-api-key header; off until PAID_FEATURES_ENABLED=true.',
           parameters: [
             { name: 'x-api-key', in: 'header', required: true, schema: { type: 'string' } },
             { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
           ],
           responses: {
-            '200': { description: 'Feed sinyal', content: { 'application/json': { schema: schema(signalsResponseSchema) } } },
-            '401': err('kunci API tidak ada atau tidak valid'),
-            '429': err('batas laju terlampaui (header Retry-After)'),
-            '503': err('fitur berbayar belum aktif'),
+            '200': { description: 'Signals feed', content: { 'application/json': { schema: schema(signalsResponseSchema) } } },
+            '401': err('missing or invalid API key'),
+            '429': err('rate limit exceeded (Retry-After header)'),
+            '503': err('paid features not enabled'),
           },
         },
       },

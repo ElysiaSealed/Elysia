@@ -2,37 +2,37 @@ import type { Address, Hex } from 'viem'
 import type { FeedReader, FeedReading } from './oracle'
 
 /**
- * KEEPER TESTNET. Robinhood Chain Testnet tidak punya feed Chainlink, jadi ElysiaLedger testnet memakai MockAggregator.
- * Keeper menyalin harga feed Chainlink MAINNET (NVDA, ETH) ke feed tiruan itu, mirip perilaku Chainlink asli:
- * dorong round baru saat heartbeat habis atau harga bergeser >= deviationBps. Tanpa round baru setelah jatuh tempo,
- * reveal prediksi gagal ("belum ada round oracle setelah jatuh tempo").
+ * TESTNET KEEPER. Robinhood Chain Testnet has no Chainlink feeds, so the testnet ElysiaLedger uses MockAggregator.
+ * The keeper copies MAINNET Chainlink prices (NVDA, ETH) to those mock feeds, mimicking real Chainlink behaviour:
+ * push a new round when the heartbeat expires or the price moves >= deviationBps. Without a new round after maturity,
+ * a prediction reveal fails ("no oracle round after maturity yet").
  *
- * Memakai wallet SENDIRI (KEEPER_PRIVATE_KEY), bukan wallet agent: agent hanya boleh commit() dan reveal().
- * MockAggregator.push() terbuka untuk siapa pun, jadi ini hanya berlaku di testnet.
+ * Uses its OWN wallet (KEEPER_PRIVATE_KEY), not the agent wallet: the agent may only commit() and reveal().
+ * MockAggregator.push() is open to anyone, so this applies to testnet only.
  */
 export interface MirrorFeed {
   symbol: string
   /**
-   * Feed Chainlink asli di mainnet (null jika httpSource dipakai).
-   * Jika null, httpSource harus diisi.
+   * Real Chainlink feed on mainnet (null when httpSource is used).
+   * When null, httpSource must be provided.
    */
   source: Address | null
   /**
-   * Sumber harga HTTP alternatif untuk aset tanpa Chainlink.
-   * Dipanggil tanpa argumen; mengembalikan FeedReading dengan 8 desimal.
-   * Diprioritaskan di atas source jika keduanya ada.
+   * Alternative HTTP price source for assets without Chainlink.
+   * Called without arguments; returns a FeedReading with 8 decimals.
+   * Takes priority over source when both exist.
    */
   httpSource?: () => Promise<FeedReading>
-  /** MockAggregator di testnet target. */
+  /** MockAggregator on the target testnet. */
   target: Address
 }
 
 export interface KeeperConfig {
-  /** Dorong round baru bila round target lebih tua dari ini. */
+  /** Push a new round when the target round is older than this. */
   heartbeatSeconds: number
-  /** Dorong bila harga sumber berbeda dari target sebesar ini (bps). */
+  /** Push when the source price differs from the target by this much (bps). */
   deviationBps: number
-  /** Harga sumber lebih tua dari ini dianggap basi: tidak disalin. */
+  /** A source price older than this is stale: not copied. */
   maxSourceStaleSeconds: number
 }
 
@@ -41,11 +41,11 @@ export const DEFAULT_KEEPER_CONFIG: KeeperConfig = { heartbeatSeconds: 6 * 3600,
 export interface KeeperDeps {
   readSource: FeedReader
   readTarget: FeedReader
-  /** Kirim push(answer, updatedAt) ke target dan tunggu receipt sukses. */
+  /** Send push(answer, updatedAt) to the target and wait for a successful receipt. */
   push(target: Address, answer: bigint, updatedAt: bigint): Promise<Hex>
-  /** Waktu chain testnet (detik): round yang didorong memakai waktu ini agar urutan round dan verifikasi kontrak konsisten. */
+  /** Testnet chain time (seconds): pushed rounds use it so round order stays consistent with contract verification. */
   chainNowSec(): Promise<bigint>
-  /** Waktu nyata (detik) untuk menilai kesegaran harga sumber di mainnet. */
+  /** Real time (seconds) used to judge the freshness of the mainnet source price. */
   sourceNowSec(): bigint
   cfg: KeeperConfig
   mirrors: readonly MirrorFeed[]

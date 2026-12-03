@@ -20,19 +20,19 @@ Hard rules (a post that breaks them is discarded by a filter):
 - Never claim certainty. Never predict.
 - Write in English. Maximum 260 characters.`
 
-// ------------------------------------------------------------------ ringkasan Stock Token
+// ------------------------------------------------------------------ Stock Token summary
 
 export interface StockSummaryItem {
   symbol: string
-  /** Harga oracle terformat, mis. "$205.28". */
+  /** Formatted oracle price, e.g. "$205.28". */
   price: string
   change: { bps: number; windowHours: number } | null
   whales: { count: number; totalTokens: string } | null
-  /** Harga DEX (pool Uniswap v4 terdalam) dan selisihnya terhadap oracle; tidak ada = tidak dibahas. Positif = DEX di atas oracle. */
+  /** DEX price (deepest Uniswap v4 pool) and its gap to the oracle; absent = not discussed. Positive = DEX above the oracle. */
   dex?: { price: string; gapBps: number } | null
 }
 
-/** Fakta bernilai angka dari data ringkasan; angka di teks harus ada di sini (aturan pipeline 3). */
+/** Numeric facts of the summary data; numbers in the text must appear here (pipeline rule 3). */
 export function summaryFacts(items: readonly StockSummaryItem[]): string[] {
   const facts: string[] = []
   for (const i of items) {
@@ -48,7 +48,7 @@ export function buildSummaryPrompt(items: readonly StockSummaryItem[]): string {
   const data = items.map((i) => ({
     symbol: i.symbol,
     oraclePrice: i.price,
-    // Arah sebagai kata dan persen/bps mutlak: mencegah kalimat ganda negatif seperti "down -3.80%".
+    // Direction as a word, percent and bps as absolute values: avoids double negatives such as "down -3.80%".
     change: i.change
       ? { direction: i.change.bps === 0 ? 'flat' : i.change.bps > 0 ? 'up' : 'down', percent: `${bpsToPercent(Math.abs(i.change.bps))}%`, bps: `${Math.abs(i.change.bps)} bps`, hours: i.change.windowHours }
       : null,
@@ -71,7 +71,7 @@ ${JSON.stringify(data)}
 Reply with JSON ONLY: {"text": "<post text>"}`
 }
 
-// ------------------------------------------------------------------- laporan Pons
+// ------------------------------------------------------------------- Pons report
 
 export interface PonsReportData {
   top: { token: TokenFacts; trades24h: number } | null
@@ -81,7 +81,7 @@ export interface PonsReportData {
 const pct = (bps: number) => `${bpsToPercent(bps)}%`
 
 export function ponsFacts(d: PonsReportData): string[] {
-  // "24" = jendela jam tetap pada kalimat prompt ("last 24 hours"), jadi sah disebut di teks.
+  // "24" = the fixed hour window in the prompt sentence ("last 24 hours"), so it is valid in the text.
   const facts: string[] = ['24']
   if (d.top) {
     facts.push(String(d.top.trades24h))
@@ -117,9 +117,9 @@ ${JSON.stringify(data)}
 Reply with JSON ONLY: {"text": "<post text>"}`
 }
 
-// ------------------------------------------------------------------- pulse: satu token per post
+// ------------------------------------------------------------------- pulse: one token per post
 
-/** Kalimat prompt yang sama untuk dua topik pulse: hanya satu token, tidak ada klaim di luar DATA. */
+/** The same prompt sentence for both pulse topics: one token only, no claims outside DATA. */
 const SINGLE_TOKEN_RULES = `Write ONE short post about the single token in DATA, and only about what DATA says. Do not mention other tokens, counts of other tokens, or anything that is not in DATA. If a value is null, leave it out (do not say it is "not known").`
 
 const taxFacts = (t: TokenFacts): string[] => [
@@ -134,7 +134,7 @@ const tokenData = (t: TokenFacts) => ({
   redFlags: t.redFlags,
 })
 
-/** Fakta angka untuk post graduation satu token ("24" = jendela jam tetap pada kalimat prompt). */
+/** Numeric facts for a single token graduation post ("24" = the fixed hour window in the prompt sentence). */
 export const graduationFacts = (t: TokenFacts): string[] => ['24', ...taxFacts(t)]
 
 export function buildGraduationPrompt(t: TokenFacts): string {
@@ -147,7 +147,7 @@ ${JSON.stringify(data)}
 Reply with JSON ONLY: {"text": "<post text>"}`
 }
 
-/** Fakta angka untuk post launch paling ramai: jumlah trade 24 jam, creator tax, dan porsi pemegang terbesar. */
+/** Numeric facts for the most active launch post: 24-hour trade count, creator tax and the top holder share. */
 export const launchFacts = (t: TokenFacts, trades24h: number): string[] => ['24', String(trades24h), ...taxFacts(t)]
 
 export function buildLaunchPrompt(t: TokenFacts, trades24h: number): string {

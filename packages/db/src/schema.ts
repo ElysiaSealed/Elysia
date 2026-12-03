@@ -14,16 +14,16 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
-// Konvensi: jumlah token/harga disimpan sebagai numeric(78,0) (string di TS, konversi ke bigint di batas)
-// beserta kolom desimal eksplisit. Semua waktu UTC (timestamptz).
+// Convention: token amounts and prices are numeric(78,0) (strings in TS, converted to bigint at the boundary)
+// with explicit decimals columns. All times are UTC (timestamptz).
 const amount = (name: string) => numeric(name, { precision: 78, scale: 0 })
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
 export const predictionStatus = pgEnum('prediction_status', [
-  'draft', // dibuat AI, belum commit
-  'committed', // tx commit terkonfirmasi
-  'posted', // sudah (atau dry) diposting
-  'revealed', // reveal + skor selesai
+  'draft', // created by the AI, not committed yet
+  'committed', // commit tx confirmed
+  'posted', // already posted (or dry)
+  'revealed', // reveal and scoring done
   'failed',
 ])
 
@@ -44,7 +44,7 @@ export const ponsTokens = pgTable(
   'pons_tokens',
   {
     address: text('address').primaryKey(),
-    curve: text('curve'), // kontrak bonding curve; event CurveBuy/CurveSell dipancarkan dari sini
+    curve: text('curve'), // bonding curve contract; CurveBuy/CurveSell events are emitted from here
     pairToken: text('pair_token'),
     creator: text('creator').notNull(),
     name: text('name'),
@@ -76,14 +76,14 @@ export const ponsTrades = pgTable(
   (t) => [index('pons_trades_token_at_idx').on(t.token, t.at), index('pons_trades_at_idx').on(t.at)],
 )
 
-/** Posisi terakhir yang sudah diproses indexer (satu baris per nama indexer). */
+/** Last position processed by the indexer (one row per indexer name). */
 export const indexerState = pgTable('indexer_state', {
   name: text('name').primaryKey(),
   lastBlock: bigint('last_block', { mode: 'bigint' }).notNull(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 })
 
-/** `Burned` event of the burn contract provided by PM. $ELYS selalu 18 desimal (token Pons). */
+/** `Burned` event of the burn contract provided by PM. $ELYS always has 18 decimals (Pons token). */
 export const burns = pgTable(
   'burns',
   {
@@ -98,8 +98,8 @@ export const burns = pgTable(
 )
 
 /**
- * Saldo holder per token Pons (dari event Transfer sejak peluncuran). Dipakai untuk konsentrasi holder.
- * balance bisa negatif bila riwayat tidak lengkap; token seperti itu tidak diberi angka konsentrasi.
+ * Holder balances per Pons token (from Transfer events since launch). Used for holder concentration.
+ * A balance can be negative when history is incomplete; such tokens get no concentration figure.
  */
 export const tokenHolders = pgTable(
   'token_holders',
@@ -134,7 +134,7 @@ export const priceSnapshots = pgTable(
     source: priceSource('source').notNull(),
     price: amount('price').notNull(),
     decimals: integer('decimals').notNull(),
-    roundId: amount('round_id'), // hanya untuk oracle
+    roundId: amount('round_id'), // oracle only
     at: ts('at').notNull(),
   },
   (t) => [index('price_snapshots_asset_at_idx').on(t.asset, t.at)],
@@ -146,15 +146,15 @@ export const predictions = pgTable(
   'predictions',
   {
     id: serial('id').primaryKey(),
-    ledgerId: integer('ledger_id'), // id di ElysiaLedger setelah commit
+    ledgerId: integer('ledger_id'), // id in ElysiaLedger after commit
     hash: text('hash').notNull(),
     status: predictionStatus('status').notNull().default('draft'),
     commitTxHash: text('commit_tx_hash'),
     committedAt: ts('committed_at'),
     maturesAt: ts('matures_at'),
-    // Preimage (teks, aset, arah, horizon, salt) terenkripsi. Salt tidak pernah disimpan/di-log plaintext.
+    // Encrypted preimage (text, asset, direction, horizon, salt). The salt is never stored or logged in plaintext.
     preimageEncrypted: text('preimage_encrypted').notNull(),
-    // Data publik yang dibuka saat reveal (API tidak pernah mendekripsi preimage).
+    // Public data opened at reveal (the API never decrypts the preimage).
     revealedText: text('revealed_text'),
     revealedAsset: text('revealed_asset'),
     revealedDirection: integer('revealed_direction'), // 1 = up, 2 = down
@@ -167,7 +167,7 @@ export const predictions = pgTable(
     endPrice: amount('end_price'),
     won: boolean('won'),
     returnBps: integer('return_bps'),
-    // true = harga awal atau akhir terlalu basi (pasar tutup); direveal tetapi tidak dinilai menang/kalah.
+    // true = the start or end price was too stale (market closed); revealed but not scored as win or loss.
     voided: boolean('voided').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
@@ -178,22 +178,22 @@ export const postQueue = pgTable(
   'post_queue',
   {
     id: serial('id').primaryKey(),
-    kind: text('kind').notNull(), // mis. prediction_of_the_day, daily_summary, mention_reply
+    kind: text('kind').notNull(), // e.g. prediction_of_the_day, daily_summary, mention_reply
     content: text('content').notNull(),
     status: postStatus('status').notNull().default('pending_approval'),
     riskguard: jsonb('riskguard').$type<{ allowed: boolean; reasons: string[]; requiresApproval: boolean }>(),
     predictionId: integer('prediction_id').references(() => predictions.id),
-    scheduledAt: ts('scheduled_at'), // post publik ditunda 15 menit dari alert Pro
+    scheduledAt: ts('scheduled_at'), // the public post is delayed 15 minutes after the Pro alert
     postedAt: ts('posted_at'),
     externalId: text('external_id'),
-    replyTo: text('reply_to'), // id post X yang dibalas (hanya mention_reply)
+    replyTo: text('reply_to'), // id of the X post being replied to (mention_reply only)
     mode: text('mode', { enum: ['dry', 'live'] }).notNull().default('dry'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [index('post_queue_status_idx').on(t.status, t.scheduledAt)],
 )
 
-/** Kunci Signals API. Hanya hash SHA-256 yang disimpan; kunci asli ditampilkan sekali saat dibuat. */
+/** Signals API keys. Only the SHA-256 hash is stored; the plain key is shown once at creation. */
 export const apiKeys = pgTable('api_keys', {
   id: serial('id').primaryKey(),
   keyHash: text('key_hash').notNull().unique(),
@@ -202,16 +202,16 @@ export const apiKeys = pgTable('api_keys', {
   createdAt: ts('created_at').notNull().defaultNow(),
 })
 
-/** KOL yang bersedia dinilai (brief: "KOL yang mau ikut dinilai"). Hanya yang opted_in tampil di leaderboard. */
+/** KOLs who agreed to be scored. Only opted_in ones appear on the leaderboard. */
 export const kolAccounts = pgTable('kol_accounts', {
   id: serial('id').primaryKey(),
-  handle: text('handle').notNull().unique(), // huruf kecil, tanpa @
+  handle: text('handle').notNull().unique(), // lowercase, without @
   displayName: text('display_name').notNull(),
   optedIn: boolean('opted_in').notNull().default(true),
   createdAt: ts('created_at').notNull().defaultNow(),
 })
 
-/** Call publik seorang KOL. source_url wajib (bukti call asli); harga awal diambil dari oracle saat dicatat. */
+/** A KOL's public call. source_url is required (evidence of the original call); the start price is taken from the oracle when recorded. */
 export const kolCalls = pgTable(
   'kol_calls',
   {
@@ -230,31 +230,31 @@ export const kolCalls = pgTable(
     endPrice: amount('end_price'),
     scoredAt: ts('scored_at'),
     won: boolean('won'),
-    returnBps: integer('return_bps'), // perubahan harga mentah; searah klaim dihitung di API
+    returnBps: integer('return_bps'), // raw price change; the direction of the call is applied in the API
   },
   (t) => [index('kol_calls_kol_idx').on(t.kolId)],
 )
 
-/** Nonce SIWE sekali pakai (anti replay). */
+/** Single-use SIWE nonce (anti replay). */
 export const authNonces = pgTable('auth_nonces', {
   nonce: text('nonce').primaryKey(),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
 })
 
-/** Sesi login wallet. Hanya hash SHA-256 token yang disimpan. */
+/** Wallet login session. Only the SHA-256 hash of the token is stored. */
 export const authSessions = pgTable(
   'auth_sessions',
   {
     tokenHash: text('token_hash').primaryKey(),
-    address: text('address').notNull(), // ber-checksum
+    address: text('address').notNull(), // checksummed
     createdAt: ts('created_at').notNull().defaultNow(),
     expiresAt: ts('expires_at').notNull(),
   },
   (t) => [index('auth_sessions_address_idx').on(t.address)],
 )
 
-/** Kredit Ask Elysia gratis yang sudah dipakai holder $ELYS (per alamat per bulan UTC, `YYYY-MM`). */
+/** Free Ask Elysia credits used by $ELYS holders (per address per UTC month, `YYYY-MM`). */
 export const askCreditUses = pgTable(
   'ask_credit_uses',
   {
@@ -267,11 +267,11 @@ export const askCreditUses = pgTable(
   (t) => [index('ask_credit_uses_idx').on(t.address, t.month)],
 )
 
-/** Pembayaran Ask Elysia yang sudah dipakai. tx_hash unik: satu pembayaran = satu laporan (anti replay). */
+/** Ask Elysia payments already used. tx_hash is unique: one payment = one report (anti replay). */
 export const askPayments = pgTable('ask_payments', {
   txHash: text('tx_hash').primaryKey(),
   payer: text('payer').notNull(),
-  amount: amount('amount').notNull(), // unit terkecil USDG (6 desimal)
+  amount: amount('amount').notNull(), // smallest USDG unit (6 decimals)
   askedAddress: text('asked_address').notNull(),
   createdAt: ts('created_at').notNull().defaultNow(),
 })
@@ -291,7 +291,7 @@ export const costLog = pgTable(
   {
     id: serial('id').primaryKey(),
     category: costCategory('category').notNull(),
-    ref: text('ref').notNull(), // model / endpoint / layanan
+    ref: text('ref').notNull(), // model / endpoint / service
     tokensIn: integer('tokens_in'),
     tokensOut: integer('tokens_out'),
     usdMicros: bigint('usd_micros', { mode: 'bigint' }).notNull(), // 1e-6 USD
@@ -302,25 +302,25 @@ export const costLog = pgTable(
 
 // ------------------------------------------------------------- Elysia Pro
 
-/** Langganan Pro per alamat wallet (ber-checksum). Aktif selama `expires_at` di masa depan. */
+/** Pro subscription per wallet address (checksummed). Active while `expires_at` is in the future. */
 export const proSubscriptions = pgTable('pro_subscriptions', {
   address: text('address').primaryKey(),
   expiresAt: ts('expires_at').notNull(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 })
 
-/** Pembayaran langganan yang sudah diklaim (satu tx hash hanya boleh dipakai sekali). */
+/** Claimed subscription payments (a tx hash can be used once only). */
 export const proPayments = pgTable('pro_payments', {
   txHash: text('tx_hash').primaryKey(),
   payer: text('payer').notNull(),
-  amount: amount('amount').notNull(), // unit terkecil USDG (6 desimal)
+  amount: amount('amount').notNull(), // smallest USDG unit (6 decimals)
   days: integer('days').notNull(),
   createdAt: ts('created_at').notNull().defaultNow(),
 })
 
 /**
- * Alert Pro: dibuat saat post disetujui (atau lolos otomatis), 15 menit SEBELUM post publik di X.
- * Sumber stream SSE dan pengiriman Telegram; `telegram_dispatched_at` menandai fan-out ke pelanggan sudah dilakukan.
+ * Pro alert: created when a post is approved (or auto-approved), 15 minutes BEFORE the public post on X.
+ * Source of the SSE stream and Telegram delivery; `telegram_dispatched_at` marks that the fan-out to subscribers was done.
  */
 export const proAlerts = pgTable(
   'pro_alerts',
@@ -332,33 +332,33 @@ export const proAlerts = pgTable(
       .references(() => postQueue.id),
     kind: text('kind').notNull(),
     content: text('content').notNull(),
-    publicAt: ts('public_at'), // jadwal post publik di X
+    publicAt: ts('public_at'), // scheduled public post time on X
     createdAt: ts('created_at').notNull().defaultNow(),
     telegramDispatchedAt: ts('telegram_dispatched_at'),
   },
   (t) => [index('pro_alerts_dispatch_idx').on(t.telegramDispatchedAt)],
 )
 
-/** Chat Telegram pribadi milik pelanggan (satu alamat, satu chat). */
+/** A subscriber's private Telegram chat (one address, one chat). */
 export const telegramLinks = pgTable('telegram_links', {
   address: text('address').primaryKey(),
   chatId: text('chat_id').notNull().unique(),
   linkedAt: ts('linked_at').notNull().defaultNow(),
 })
 
-/** Kode sekali pakai untuk menautkan chat Telegram ke alamat wallet (`/start <kode>` ke bot). */
+/** Single-use code to link a Telegram chat to a wallet address (`/start <code>` to the bot). */
 export const telegramLinkCodes = pgTable('telegram_link_codes', {
   code: text('code').primaryKey(),
   address: text('address').notNull(),
   expiresAt: ts('expires_at').notNull(),
 })
 
-/** Konten sponsor (50 per laporan): catatan klien dan bukti pembayaran. Teks yang diposting ada di post_queue (kind sponsored). */
+/** Sponsored content ($750 per report): client note and payment proof. The posted text is in post_queue (kind sponsored). */
 export const sponsoredReports = pgTable('sponsored_reports', {
   id: serial('id').primaryKey(),
   client: text('client').notNull(),
   token: text('token').notNull(),
-  paymentRef: text('payment_ref').notNull(), // tx hash, nomor invoice, dsb.
+  paymentRef: text('payment_ref').notNull(), // tx hash, invoice number and so on
   postId: integer('post_id').references(() => postQueue.id),
   createdAt: ts('created_at').notNull().defaultNow(),
 })

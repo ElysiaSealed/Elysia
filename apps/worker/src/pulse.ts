@@ -4,26 +4,26 @@ import { loadPonsHighlights } from './facts'
 import { buildGraduationFrom, buildLaunchFrom, buildSummary, type Built, type ReportDeps } from './reports'
 import { PUBLIC_POST_DELAY_MS, enqueuePost, lastSlotAt } from './queue'
 
-/** Jenis antrian untuk post pulse. Masuk X hanya bila ada di X_POST_KINDS. */
+/** Queue kind for pulse posts. Reaches X only when listed in X_POST_KINDS. */
 export const PULSE_KIND = 'pulse'
 
 export interface PulseConfig {
-  /** Jarak minimum antar pulse (ms). Arahan head dev: 30 menit. */
+  /** Minimum gap between pulses (ms). Head Dev direction: 30 minutes. */
   intervalMs: number
-  /** Token Pons yang sudah dibahas pulse tidak dibahas lagi dalam jendela ini. */
+  /** A Pons token covered by pulse is not covered again within this window. */
   tokenRepeatMs: number
-  /** Stock Token yang sudah dibahas pulse tidak dibahas lagi dalam jendela ini. */
+  /** A Stock Token covered by pulse is not covered again within this window. */
   stockRepeatMs: number
-  /** Jeda minimum antar percobaan (ms), supaya kegagalan tidak membakar token LLM tiap siklus. */
+  /** Minimum gap between attempts (ms), so failures do not burn LLM tokens every cycle. */
   minRetryMs: number
-  /** Gagal berulang untuk satu topik dalam satu proses: setelah sebanyak ini, topik dilewati. */
+  /** Repeated failures for one topic within one process: after this many, the topic is skipped. */
   maxFailuresPerTopic: number
-  /** Samakan dengan X_LIVE_POST_CAP. Mode live: pulse berhenti dibuat setelah batas post live tercapai. */
+  /** Keep equal to X_LIVE_POST_CAP. Live mode: pulses stop being created once the live post cap is reached. */
   liveCap: number
 }
 
 export interface PulseDeps {
-  /** Dependensi laporan (db, llm, mode, history, dex, aset Stock Token) dipakai ulang; state laporan tidak dipakai. */
+  /** Report dependencies (db, llm, mode, history, dex, Stock Token assets) are reused; the report state is not used. */
   report: ReportDeps
   cfg: PulseConfig
   state: { lastAttemptAt: number; failures: Map<string, number> }
@@ -38,7 +38,7 @@ export const DEFAULT_PULSE_WINDOWS = { tokenRepeatMs: 24 * 3_600_000, stockRepea
 
 interface Topic {
   key: string
-  /** Simbol yang wajib muncul di teks; juga dipakai untuk mengenali topik yang sudah dibahas. */
+  /** Symbol that must appear in the text; also used to recognise topics already covered. */
   symbol: string
   windowMs: number
   build: () => Promise<Built | null>
@@ -47,12 +47,12 @@ interface Topic {
 const mentions = (text: string, symbol: string) => new RegExp(`\\b${symbol}\\b`, 'i').test(text)
 
 /**
- * Satu post pulse paling cepat tiap `intervalMs`, dari satu peristiwa nyata (graduation Pons, launch paling ramai,
- * lalu harga Stock Token). Tidak ada topik baru = tidak ada post. Urutan wajib brief tetap lewat enqueuePost:
- * data -> LLM -> RiskGuard -> antrian persetujuan. Aman dipanggil tiap siklus.
+ * At most one pulse post every `intervalMs`, from one real event (Pons graduation, most active launch, then Stock Token
+ * price). No new topic = no post. The required order still goes through enqueuePost:
+ * data -> LLM -> RiskGuard -> approval queue. Safe to call every cycle.
  *
- * Pengaman: satu pulse yang belum terbit (menunggu persetujuan atau jadwal) menahan pulse berikutnya, dan mode live berhenti
- * setelah batas post live tercapai, jadi antrian tidak menumpuk saat tidak ada yang menyetujui.
+ * Safeguards: an unpublished pulse (waiting for approval or its slot) holds back the next one, and live mode stops once
+ * the live post cap is reached, so the queue does not pile up when nobody approves.
  */
 export async function runPulse(d: PulseDeps, now = new Date()): Promise<PulseStep> {
   const { db } = d.report
@@ -69,9 +69,9 @@ export async function runPulse(d: PulseDeps, now = new Date()): Promise<PulseSte
     .limit(1)
   if (open) return 'backlog'
 
-  // Jeda dihitung dari slot terakhir di antrian (semua jenis post), bukan dari pulse terakhir: pulse dibuat 15 menit sebelum
-  // slot berikutnya (intervalMs setelah slot terakhir), sehingga jeda antar post publik 30 menit dan tidak tumpang tindih
-  // dengan prediksi atau ringkasan harian.
+  // The gap is counted from the last slot in the queue (all post kinds), not from the last pulse: a pulse is created 15 minutes
+  // before the next slot (intervalMs after the last slot), so public posts stay 30 minutes apart and do not overlap
+  // with the prediction or daily summary.
   const lastSlot = await lastSlotAt(db)
   if (lastSlot && now.getTime() < lastSlot.getTime() + d.cfg.intervalMs - PUBLIC_POST_DELAY_MS) return 'wait'
   if (now.getTime() - d.state.lastAttemptAt < d.cfg.minRetryMs) return 'retry_later'
@@ -87,7 +87,7 @@ export async function runPulse(d: PulseDeps, now = new Date()): Promise<PulseSte
   const topics: Topic[] = []
   const highlights = await loadPonsHighlights(db, now)
   for (const g of highlights.graduated) {
-    if (!g.symbol) continue // simbol tidak aman ditampilkan: tidak dibahas (dan tidak bisa dilacak)
+    if (!g.symbol) continue // unsafe symbol to display: not covered (and cannot be tracked)
     topics.push({
       key: `grad:${g.address}`,
       symbol: g.symbol,
@@ -124,7 +124,7 @@ export async function runPulse(d: PulseDeps, now = new Date()): Promise<PulseSte
   try {
     const built = await topic.build()
     if (!built) return fail('no_topic')
-    // Topik yang dibahas harus tampak di teks; tanpa itu pulse tidak bisa mengenali topik yang sudah dipakai.
+    // The covered topic must appear in the text; without it pulse cannot recognise topics already used.
     if (!mentions(built.text, topic.symbol)) return fail('no_topic')
     const r = await enqueuePost(db, {
       kind: PULSE_KIND,
@@ -134,7 +134,7 @@ export async function runPulse(d: PulseDeps, now = new Date()): Promise<PulseSte
     })
     return r.status === 'rejected' ? fail('blocked') : 'queued'
   } catch (e) {
-    console.error(`worker: pulse ${topic.key} gagal:`, e instanceof Error ? e.message : String(e))
+    console.error(`worker: pulse ${topic.key} failed:`, e instanceof Error ? e.message : String(e))
     return fail('error')
   }
 }

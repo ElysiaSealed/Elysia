@@ -12,7 +12,7 @@ import {
 export type Db = ReturnType<typeof createDb>['db']
 export type PostMode = 'dry' | 'live'
 
-/** Post publik ditunda 15 menit dari alert Pro (brief, aturan pipeline 5). */
+/** The public post is delayed 15 minutes after the Pro alert (brief, pipeline rule 5). */
 export const PUBLIC_POST_DELAY_MS = 15 * 60 * 1000
 
 /** Default minimum gap between public posts (30 minutes). */
@@ -24,10 +24,10 @@ export function configurePostGap(ms: number): void {
   postGapMs = ms
 }
 
-/** Jenis post yang didahulukan di antrian slot: prediksi harian dan ringkasan Stock Token harian. */
+/** Post kinds served first in the slot queue: daily prediction and daily Stock Token summary. */
 export const PRIORITY_KINDS: readonly string[] = ['prediction', 'daily_summary']
 
-/** Slot terakhir yang terpakai: post terbit terakhir atau jadwal terjauh dari post yang sudah disetujui. Null bila antrian kosong. */
+/** Last slot in use: the last published post or the furthest schedule of approved posts. Null when the queue is empty. */
 export async function lastSlotAt(db: Db): Promise<Date | null> {
   const [posted] = await db
     .select({ posted: postQueue.postedAt, scheduled: postQueue.scheduledAt })
@@ -46,10 +46,10 @@ export async function lastSlotAt(db: Db): Promise<Date | null> {
 }
 
 /**
- * Membagi slot untuk semua post yang sudah disetujui dan belum terbit, dengan jeda minimal postGapMs antar post.
- * Slot dihitung dari persetujuan + 15 menit untuk `newId`; post lain tidak pernah dimajukan, hanya digeser ke belakang.
- * Post yang alert Pro-nya sudah keluar (jadwal <= sekarang + 15 menit) atau sudah terbit tidak digeser. Jenis prioritas
- * (PRIORITY_KINDS) dilayani lebih dulu, sisanya menurut urutan pembuatan. Jadwal alert yang belum terkirim ikut diperbarui.
+ * Assigns slots to all approved, unpublished posts, at least postGapMs apart.
+ * The slot of `newId` counts from approval + 15 minutes; other posts are never moved earlier, only later.
+ * Posts whose Pro alert is already out (schedule <= now + 15 minutes) or already published are not moved. Priority kinds
+ * (PRIORITY_KINDS) are served first, the rest in creation order. Schedules of unsent alerts are updated too.
  */
 export async function assignSlots(db: Db, now: Date, newId: number): Promise<void> {
   const horizon = now.getTime() + PUBLIC_POST_DELAY_MS
@@ -88,12 +88,12 @@ export async function assignSlots(db: Db, now: Date, newId: number): Promise<voi
 
 export interface EnqueueParams {
   kind: string
-  /** Isi untuk RiskGuard: tipe konten, teks, tokens dari tool result, dataComplete. */
+  /** Input for RiskGuard: content type, text, tokens from tool results, dataComplete. */
   input: RiskGuardInput
   mode: PostMode
-  /** Wajib untuk kind 'prediction'. */
+  /** Required for kind 'prediction'. */
   predictionId?: number
-  /** id post X yang dibalas (hanya mention_reply). */
+  /** Id of the X post being replied to (mention_reply only). */
   replyTo?: string
   riskguardConfig?: Partial<RiskGuardConfig>
   now?: Date
@@ -108,29 +108,29 @@ export interface EnqueueResult {
 export class PipelineError extends Error {}
 
 let defaultRiskGuardConfig: Partial<RiskGuardConfig> = {}
-/** Konfigurasi RiskGuard bawaan untuk semua post (mis. approvalMode dari env). Aturan konten tidak pernah bisa dimatikan. */
+/** Default RiskGuard configuration for all posts (e.g. approvalMode from env). Content rules can never be switched off. */
 export function configureRiskGuard(cfg: Partial<RiskGuardConfig>): void {
   defaultRiskGuardConfig = cfg
 }
 
 /**
- * Pintu masuk tunggal ke antrian. Urutan wajib brief:
- * (AI sudah menghasilkan teks) -> RiskGuard -> [prediksi: commit terkonfirmasi] -> antrian -> post.
+ * The single entry point to the queue. Required order:
+ * (the AI has produced text) -> RiskGuard -> [prediction: commit confirmed] -> queue -> post.
  */
 export async function enqueuePost(db: Db, p: EnqueueParams): Promise<EnqueueResult> {
   const now = p.now ?? new Date()
 
-  // Aturan 2: prediksi tidak boleh diposting sebelum tx commit terkonfirmasi dan hash-nya tersimpan.
+  // Rule 2: a prediction must not be posted before its commit tx is confirmed and the hash stored.
   if (p.kind === 'prediction') {
-    if (p.predictionId === undefined) throw new PipelineError('post prediksi wajib punya predictionId')
+    if (p.predictionId === undefined) throw new PipelineError('a prediction post requires predictionId')
     const [pred] = await db.select().from(predictions).where(eq(predictions.id, p.predictionId))
-    if (!pred) throw new PipelineError(`prediksi ${p.predictionId} tidak ada`)
+    if (!pred) throw new PipelineError(`prediction ${p.predictionId} does not exist`)
     if (pred.status !== 'committed' || !pred.commitTxHash) {
-      throw new PipelineError(`prediksi ${p.predictionId} belum ter-commit on-chain; tidak boleh masuk antrian`)
+      throw new PipelineError(`prediction ${p.predictionId} is not committed on-chain yet; it must not be queued`)
     }
   }
 
-  // Aturan 1: tidak ada post yang keluar sebelum lolos RiskGuard. Setiap keputusan dicatat.
+  // Rule 1: no post leaves without passing RiskGuard. Every decision is logged.
   const decision = evaluate(p.input, p.riskguardConfig ?? defaultRiskGuardConfig)
   const entry = toLogEntry(p.input, decision)
   await db.insert(riskguardLog).values(entry)
@@ -175,7 +175,7 @@ export async function releaseDueAlerts(db: Db, now = new Date()): Promise<void> 
   for (const post of due) await recordProAlert(db, post)
 }
 
-/** Alert Pro: sumber stream SSE dan pengiriman Telegram ke pelanggan. Idempoten per post. */
+/** Pro alert: source of the SSE stream and Telegram delivery to subscribers. Idempotent per post. */
 export async function recordProAlert(db: Db, post: { id: number; kind: string; content: string; scheduledAt: Date | null }): Promise<void> {
   await db
     .insert(proAlerts)
@@ -201,7 +201,7 @@ async function transition(db: Db, id: number, to: 'approved' | 'rejected', now =
       .set(to === 'approved' ? { status: to, scheduledAt: new Date(now.getTime() + PUBLIC_POST_DELAY_MS) } : { status: to })
       .where(and(eq(postQueue.id, id), eq(postQueue.status, 'pending_approval')))
       .returning()
-    if (updated.length === 0) throw new PipelineError(`post ${id} tidak ada atau tidak sedang menunggu persetujuan`)
+    if (updated.length === 0) throw new PipelineError(`post ${id} does not exist or is not waiting for approval`)
     if (to === 'approved') {
       await assignSlots(tx as unknown as Db, now, id)
       await releaseDueAlerts(tx as unknown as Db, now)
@@ -209,11 +209,11 @@ async function transition(db: Db, id: number, to: 'approved' | 'rejected', now =
   })
 }
 
-/** Hanya post yang sudah lolos RiskGuard yang bisa disetujui; yang diblokir otomatis tidak pernah pending. */
+/** Only posts that passed RiskGuard can be approved; blocked ones are never pending. */
 export const approvePost = (db: Db, id: number, now = new Date()) => transition(db, id, 'approved', now)
 export const rejectPost = (db: Db, id: number) => transition(db, id, 'rejected')
 
-/** Post siap terbit: disetujui dan sudah lewat jadwal tunda 15 menit. */
+/** Posts ready to publish: approved and past the 15-minute delay. */
 export async function dueForPublish(db: Db, now = new Date()) {
   return db
     .select()

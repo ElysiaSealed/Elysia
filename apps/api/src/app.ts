@@ -53,25 +53,25 @@ export type Db = ReturnType<typeof createDb>['db']
 
 export interface AppConfig {
   db: Db
-  /** Basis Blockscout, tanpa slash akhir (mis. https://explorer.testnet.chain.robinhood.com). */
+  /** Blockscout base URL, no trailing slash (e.g. https://explorer.testnet.chain.robinhood.com). */
   explorerUrl: string
   /** Explorer tx path separator. Default: '/tx/'. */
   explorerTxPath?: string
-  /** Chain ID yang dilayani service ini (untuk validasi ?chain= dan respons). Default: Robinhood Chain mainnet (4663). */
+  /** Chain ID this service serves (for ?chain= validation and responses). Default: Robinhood Chain mainnet (4663). */
   chainId?: number
   /** Slug chain API. Default: slug of Robinhood Chain ('robinhood'). */
   chainSlugValue?: string
-  /** Basis Blockscout untuk alamat token Pons (indexer membaca mainnet, sedangkan explorerUrl bisa testnet). Default: explorerUrl. */
+  /** Blockscout base for Pons token addresses (the indexer reads mainnet while explorerUrl may be testnet). Default: explorerUrl. */
   tokenExplorerUrl?: string
-  /** Asal web yang diizinkan CORS (env WEB_ORIGIN; beberapa asal dipisah koma). Kosong = CORS dimatikan. */
+  /** Web origins allowed by CORS (env WEB_ORIGIN; several are comma separated). Empty = CORS disabled. */
   webOrigin?: string
-  /** alamat aset (huruf kecil) -> simbol, untuk prediksi yang sudah di-reveal. */
+  /** asset address (lowercase) -> symbol, for revealed predictions. */
   symbols?: Record<string, string>
-  /** Fitur berbayar (Signals API dst.) mati sampai true (env PAID_FEATURES_ENABLED). */
+  /** Paid features (Signals API and others) stay off until true (env PAID_FEATURES_ENABLED). */
   paidFeaturesEnabled?: boolean
-  /** Batas permintaan per kunci API per menit. */
+  /** Request limit per API key per minute. */
   signalsRateLimitPerMinute?: number
-  /** Call ternilai minimum agar masuk peringkat leaderboard (env LEADERBOARD_MIN_SCORED). */
+  /** Minimum scored calls to be ranked on the leaderboard (env LEADERBOARD_MIN_SCORED). */
   leaderboardMinScored?: number
   /** Legacy payment config. POST /ask is free and no longer reads it; only GET /ask/plan does. */
   ask?: AskConfig
@@ -79,9 +79,9 @@ export interface AppConfig {
   askRateLimit?: AskLimits
   /** Number of trusted reverse-proxy hops in front of the API (0 = none: req.ip is the socket address and X-Forwarded-For is ignored). */
   trustProxyHops?: number
-  /** Login wallet (SIWE) dan benefit holder. Tanpa ini /auth/* dan /me menjawab 503. */
+  /** Wallet login (SIWE) and holder benefits. Without it /auth/* and /me answer 503. */
   auth?: AuthConfig
-  /** Elysia Pro (langganan USDG, alert stream, Telegram). Tanpa ini /pro/* dan /alerts/stream menjawab 503. */
+  /** Elysia Pro (USDG subscription, alert stream, Telegram). Without it /pro/* and /alerts/stream answer 503. */
   pro?: ProConfig
   /** Public prices shown by GET /pricing (env-driven). Defaults to DEFAULT_PRICING. */
   pricing?: PricingConfig
@@ -103,7 +103,7 @@ const RECENT_LIMIT = 10
 const POOL_ADDRESSES = [CHAINS.mainnet.pons.hook, CHAINS.mainnet.pons.graduationExecutor, CHAINS.mainnet.pons.factory, CHAINS.mainnet.uniswapV4.poolManager, CHAINS.elysium.uniswapV4.poolManager, ...CHAINS.elysium.launchpads.flatMap((l) => [l.hook, l.poolManager])]
 const RADAR_LIMIT = 50
 
-/** Hanya prediksi yang sudah ter-commit on-chain yang pernah terlihat publik; draft tidak. */
+/** Only predictions committed on-chain are ever visible to the public; drafts are not. */
 const PUBLIC_STATUSES = ['committed', 'posted', 'revealed'] as const
 
 export function buildApp(cfg: AppConfig): FastifyInstance {
@@ -165,7 +165,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     }
   }
 
-  /** Return searah klaim: prediksi turun yang benar bernilai positif (sama dengan sumReturnBps di kontrak). */
+  /** Return in the direction of the call: a correct down call is positive (same as sumReturnBps in the contract). */
   function alignedBps(row: PredictionRow): number | null {
     if (row.returnBps === null || row.revealedDirection === null) return null
     return row.revealedDirection === 1 ? row.returnBps : -row.returnBps
@@ -193,7 +193,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
   /** Scoreboard numbers and the few full rows /proof shows, from three small queries. Shared by /proof and /leaderboard. */
   const loadProofData = () =>
     slowCache.get('proof-data', async () => {
-      // Void (harga basi) predictions are revealed but never scored: they stay out of scored, wins and the average return.
+      // Void (stale price) predictions are revealed but never scored: they stay out of scored, wins and the average return.
       const scoredCond = sql`${predictions.status} = 'revealed' and ${predictions.returnBps} is not null and ${predictions.revealedDirection} is not null and ${predictions.voided} is false`
       // Past this end time the contract refuses a reveal.
       const revealCutoff = new Date(now().getTime() - REVEAL_WINDOW_SECONDS * 1000)
@@ -233,9 +233,9 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
   app.get('/healthz', async () => ({ ok: true, chainId: serviceChainId, chain: serviceChainSlug }))
 
   /**
-   * Validasi ?chain= param: harus cocok dengan slug chain yang dilayani service ini.
-   * Misalnya, a service with another chainSlug rejects ?chain=robinhood.
-   * Tanpa param = klien lama / tidak peduli chain; selalu diterima.
+   * ?chain= validation: it must match the chain slug this service serves.
+   * For example, a service with another chainSlug rejects ?chain=robinhood.
+   * No parameter = an old client or one that does not care about the chain; always accepted.
    */
   function validateChain(req: FastifyRequest, reply: FastifyReply): boolean {
     const chain = (req.query as Record<string, string | undefined>).chain
@@ -332,7 +332,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     return body
   })
 
-  // Harga Stock Token: oracle vs DEX dari snapshot worker (24 jam terakhir). Tanpa snapshot = daftar kosong, tidak menebak.
+  // Stock Token prices: oracle vs DEX from worker snapshots (last 24 hours). No snapshots = empty list, never guessed.
   app.get('/market', async (_req, reply) => {
     const body = await marketCache.get('market', async (): Promise<MarketResponse> => {
       const t = now()
@@ -347,7 +347,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     return body
   })
 
-  // Elysia vs KOL: leaderboard akurasi. Hanya KOL yang opted_in; baris Elysia dihitung dari /proof yang sama.
+  // Elysia vs KOLs: accuracy leaderboard. Only opted_in KOLs; the Elysia row is computed from the same data as /proof.
   app.get('/leaderboard', async (_req, reply) => {
     const body = await slowCache.get('leaderboard', async (): Promise<LeaderboardResponse> => {
       const d = await loadProofData()
@@ -377,11 +377,11 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     return buildPricingResponse(cfg.pricing ?? DEFAULT_PRICING, Boolean(cfg.paidFeaturesEnabled))
   })
 
-  // Burn tracker: `Burned` events of the PM burn contract. $ELYS 18 desimal. Empty until the burn contract is configured and indexed.
+  // Burn tracker: `Burned` events of the PM burn contract. $ELYS has 18 decimals. Empty until the burn contract is configured and indexed.
   const ELYS_DECIMALS = 18
   const units = (raw: bigint) => ({ raw: raw.toString(), decimals: ELYS_DECIMALS, formatted: formatUnits(raw, ELYS_DECIMALS) })
-  // Total dihitung di SQL dan hanya RECENT_LIMIT baris terbaru yang ditarik (egress tetap kecil walau burn ribuan).
-  // Hasil disimpan 60 dtk di memori, jadi trafik web tidak berubah jadi query DB.
+  // The total is computed in SQL and only the latest RECENT_LIMIT rows are fetched (egress stays small with thousands of burns).
+  // The result is kept in memory for 60 s, so web traffic does not turn into database queries.
   let burnCache: { at: number; body: BurnResponse } | null = null
   app.get('/burn', async (_req, reply) => {
     if (!burnCache || Date.now() - burnCache.at > 60_000) {
@@ -399,10 +399,10 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     return burnCache.body
   })
 
-  // Signals API: berbayar, jadi mati sampai PAID_FEATURES_ENABLED=true; butuh kunci API + batas laju.
+  // Signals API: paid, so it stays off until PAID_FEATURES_ENABLED=true; needs an API key and a rate limit.
   const rateWindow = new Map<number, { start: number; count: number }>()
   const rateLimit = cfg.signalsRateLimitPerMinute ?? 60
-  /** Pagar Signals API: flag fitur berbayar, kunci API aktif, batas laju. Mengirim respons sendiri dan mengembalikan false bila ditolak. */
+  /** Signals API guard: paid feature flag, active API key, rate limit. Sends the response itself and returns false when rejected. */
   const keyCache = createTtlCache(Math.min((cfg.publicCacheSeconds ?? 0) * 1000, 30_000), () => now().getTime())
   async function signalsGate(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
     const deny = (code: number, error: string) => {
@@ -461,7 +461,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     return body
   })
 
-  // Login wallet (SIWE): nonce -> tanda tangan di wallet -> sesi bearer. Di belakang flag fitur berbayar.
+  // Wallet login (SIWE): nonce -> wallet signature -> bearer session. Behind the paid feature flag.
   const auth = cfg.auth
   const authOn = () => Boolean(cfg.paidFeaturesEnabled && auth)
 
@@ -496,7 +496,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     return meResponseSchema.parse(await buildMe(cfg.db, auth!, s.address, now()))
   })
 
-  // ---- Elysia Pro ($7/bulan): langganan USDG on-chain, alert real-time (SSE) dan Telegram. Di belakang flag fitur berbayar.
+  // ---- Elysia Pro: on-chain USDG subscription, real-time alerts (SSE) and Telegram. Behind the paid feature flag.
   const pro = cfg.pro
   const proOn = () => Boolean(cfg.paidFeaturesEnabled && pro)
   const price = () => ({ raw: pro!.payment.minAmount.toString(), decimals: 6, formatted: formatUnits(pro!.payment.minAmount, 6) })
@@ -547,10 +547,10 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     return reply.code(204).send()
   })
 
-  // Stream alert (SSE). Alert dibuat saat post disetujui, 15 menit sebelum post publik di X.
-  // Tanpa Last-Event-ID, stream dimulai dari alert terbaru saat ini (hanya yang baru); dengan itu, melanjutkan dari id tersebut.
+  // Alert stream (SSE). An alert is created when a post is approved, 15 minutes before the public post.
+  // Without Last-Event-ID the stream starts after the current latest alert (new ones only); with it, it resumes from that id.
   let shuttingDown = false
-  // preClose (bukan onClose): server menunggu koneksi terbuka selesai, jadi stream harus diberi tahu lebih dulu.
+  // preClose (not onClose): the server waits for open connections, so the streams must be told first.
   app.addHook('preClose', async () => {
     shuttingDown = true
     for (const wake of [...alertWaiters]) wake()
@@ -606,7 +606,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     const heartbeatMs = pro!.heartbeatMs ?? 15_000
     const raw = reply.raw
     void reply.hijack()
-    // Header CORS yang sudah diset plugin ikut dibawa; hijack melewati penulisan header normal.
+    // CORS headers already set by the plugin are carried over; hijack skips the normal header writing.
     raw.writeHead(200, {
       ...(reply.getHeaders() as Record<string, string>),
       'content-type': 'text/event-stream; charset=utf-8',
@@ -663,7 +663,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
           raw.write(': ping\n\n')
           lastWrite = Date.now()
         }
-        // Langganan atau sesi berakhir: tutup stream (klien akan melihat 402/401 saat tersambung ulang).
+        // Subscription or session ended: close the stream (the client sees 402/401 when it reconnects).
         if (Date.now() - lastCheck >= SESSION_RECHECK_MS) {
           lastCheck = Date.now()
           if (!(await sessionFrom(cfg.db, req.headers.authorization, now())) || !(await proStatus(cfg.db, s.address, now())).active) break
@@ -675,7 +675,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
         }
       }
     } catch {
-      /* koneksi putus atau DB gagal sesaat: tutup, klien menyambung ulang dengan Last-Event-ID */
+      /* connection dropped or a brief database failure: close, the client reconnects with Last-Event-ID */
     } finally {
       alertSubscribers -= 1
       alertWaiters.delete(notify)
@@ -683,7 +683,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     }
   })
 
-  // Rencana Ask Elysia: web membayar langsung dari wallet (tanpa menyalin alamat dan hash secara manual).
+  // Ask Elysia plan: the web pays directly from the wallet (no manual copying of address and hash).
   app.get('/ask/plan', async (_req, reply) => {
     if (!cfg.paidFeaturesEnabled || !cfg.ask || cfg.ask.chainId === undefined) return reply.code(503).send({ error: 'paid_features_disabled' })
     cache(reply)

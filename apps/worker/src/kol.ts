@@ -4,16 +4,16 @@ import { DIRECTION, scoreCall, type Direction } from '@elysia/shared'
 import type { FeedReader, OracleAsset } from './oracle'
 import type { Db } from './queue'
 
-/** Toleransi round oracle setelah jatuh tempo (heartbeat feed 24 jam). */
+/** Tolerance for the oracle round after maturity (24-hour feed heartbeat). */
 export const SCORE_WINDOW_SECONDS = 24 * 3600
-/** Harga awal harus segar: call dicatat saat dibuat, bukan belakangan. */
+/** The start price must be fresh: a call is recorded when it is made, not later. */
 export const ENTRY_MAX_STALE_SECONDS = 3 * 24 * 3600
 
 export const normalizeHandle = (h: string) => h.trim().replace(/^@/, '').toLowerCase()
 
 export async function addKol(db: Db, handle: string, displayName: string) {
   const h = normalizeHandle(handle)
-  if (!/^[a-z0-9_]{1,15}$/.test(h)) throw new Error('handle X tidak valid')
+  if (!/^[a-z0-9_]{1,15}$/.test(h)) throw new Error('invalid X handle')
   const [row] = await db.insert(kolAccounts).values({ handle: h, displayName }).onConflictDoNothing().returning()
   return row ?? null
 }
@@ -27,21 +27,21 @@ export interface NewCall {
   text: string
 }
 
-/** Validasi masukan call yang tidak butuh DB/oracle; dipakai addCall dan impor CSV (sebelum akun KOL dibuat). */
+/** Input checks for a call that need no database or oracle; used by addCall and CSV import (before the KOL account is created). */
 export function assertCallInput(sourceUrl: string, horizonDays: number): void {
-  if (!/^https:\/\/(x|twitter)\.com\/.+/.test(sourceUrl)) throw new Error('sourceUrl harus link post X (https://x.com/...)')
-  if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 90) throw new Error('horizon 1-90 hari')
+  if (!/^https:\/\/(x|twitter)\.com\/.+/.test(sourceUrl)) throw new Error('sourceUrl must be an X post link (https://x.com/...)')
+  if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 90) throw new Error('horizon must be 1-90 days')
 }
 
-/** Catat call publik KOL. Harga awal dari oracle saat ini; sumber (link post asli) wajib sebagai bukti. */
+/** Record a public KOL call. The start price comes from the oracle now; the source (link to the original post) is required as evidence. */
 export async function addCall(db: Db, read: FeedReader, c: NewCall, now = new Date()) {
   assertCallInput(c.sourceUrl, c.horizonDays)
   const [kol] = await db.select().from(kolAccounts).where(eq(kolAccounts.handle, normalizeHandle(c.handle)))
-  if (!kol) throw new Error(`KOL ${c.handle} belum terdaftar (add-kol dulu)`)
-  if (!kol.optedIn) throw new Error(`KOL ${c.handle} tidak opted-in`)
+  if (!kol) throw new Error(`KOL ${c.handle} is not registered (run add-kol first)`)
+  if (!kol.optedIn) throw new Error(`KOL ${c.handle} is not opted-in`)
   const r = await read(c.asset.feed)
   const nowSec = BigInt(Math.floor(now.getTime() / 1000))
-  if (r.answer <= 0n || nowSec - r.updatedAt > BigInt(ENTRY_MAX_STALE_SECONDS)) throw new Error('harga oracle tidak segar; call tidak dicatat')
+  if (r.answer <= 0n || nowSec - r.updatedAt > BigInt(ENTRY_MAX_STALE_SECONDS)) throw new Error('oracle price is not fresh; call not recorded')
   const [row] = await db
     .insert(kolCalls)
     .values({
@@ -60,9 +60,9 @@ export async function addCall(db: Db, read: FeedReader, c: NewCall, now = new Da
 }
 
 /**
- * Nilai call yang sudah jatuh tempo dengan aturan yang sama dengan ElysiaLedger (scoreCall). Harga akhir = round oracle terbaru
- * HANYA jika baru diperbarui sesudah jatuh tempo dan masih dalam SCORE_WINDOW_SECONDS; selain itu dilewati (tidak ditebak).
- * Ini pendekatan: kontrak memakai round pertama setelah jatuh tempo, sedangkan call KOL tidak ada di chain.
+ * Score matured calls with the same rule as ElysiaLedger (scoreCall). The end price is the latest oracle round ONLY when it
+ * was updated after maturity and is still within SCORE_WINDOW_SECONDS; otherwise it is skipped (never guessed).
+ * This is an approximation: the contract uses the first round after maturity, and KOL calls are not on chain.
  */
 export async function scoreDueKolCalls(
   db: Db,
@@ -97,9 +97,9 @@ export async function scoreDueKolCalls(
   return { scored, skipped }
 }
 
-// ------------------------------------------------------------------ impor CSV
+// ------------------------------------------------------------------ CSV import
 
-/** CSV sederhana (RFC 4180): kolom boleh dikutip, `""` = tanda kutip, baris kosong dilewati. */
+/** Simple CSV (RFC 4180): columns may be quoted, `""` = a quote mark, empty lines are skipped. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
@@ -141,18 +141,18 @@ export interface KolImportResult {
 }
 
 /**
- * Impor massal call KOL dari CSV (kolom: handle, display_name, asset, direction, days, source_url, text).
- * Setiap baris dicatat lewat addKol/addCall yang sama dengan CLI satuan, jadi aturannya identik (link post X wajib,
- * KOL harus opted-in, harga awal dari oracle). **Harga awal = harga oracle SAAT impor**, bukan saat call dibuat:
- * impor hanya untuk call baru. Baris yang salah dilaporkan dan dilewati; baris lain tetap diproses.
+ * Bulk import of KOL calls from CSV (columns: handle, display_name, asset, direction, days, source_url, text).
+ * Each row goes through the same addKol/addCall as the single-item CLI, so the rules are identical (an X post link is
+ * required, the KOL must have opted in, the start price comes from the oracle). **Start price = the oracle price AT import**,
+ * not when the call was made: import is only for new calls. Bad rows are reported and skipped; other rows still run.
  */
 export async function importKolCsv(db: Db, read: FeedReader, assets: readonly OracleAsset[], csv: string, now = new Date()): Promise<KolImportResult> {
   const rows = parseCsv(csv)
   const result: KolImportResult = { kols: 0, calls: 0, errors: [] }
   const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase())
   const missing = KOL_CSV_COLUMNS.filter((c) => !header.includes(c))
-  if (missing.length > 0) throw new Error(`kolom CSV kurang: ${missing.join(', ')}`)
-  if (rows.length - 1 > KOL_CSV_MAX_ROWS) throw new Error(`maksimal ${KOL_CSV_MAX_ROWS} baris per impor`)
+  if (missing.length > 0) throw new Error(`missing CSV columns: ${missing.join(', ')}`)
+  if (rows.length - 1 > KOL_CSV_MAX_ROWS) throw new Error(`at most ${KOL_CSV_MAX_ROWS} rows per import`)
   const col = (r: string[], name: (typeof KOL_CSV_COLUMNS)[number]) => (r[header.indexOf(name)] ?? '').trim()
 
   for (let i = 1; i < rows.length; i++) {
@@ -160,11 +160,11 @@ export async function importKolCsv(db: Db, read: FeedReader, assets: readonly Or
     const line = i + 1
     try {
       const asset = assets.find((a) => a.symbol === col(r, 'asset').toUpperCase())
-      if (!asset) throw new Error(`aset ${col(r, 'asset') || '(kosong)'} tidak didukung`)
+      if (!asset) throw new Error(`asset ${col(r, 'asset') || '(empty)'} is not supported`)
       const direction = col(r, 'direction').toLowerCase()
-      if (direction !== 'up' && direction !== 'down') throw new Error('direction harus up atau down')
-      if (!col(r, 'text')) throw new Error('teks call kosong')
-      assertCallInput(col(r, 'source_url'), Number(col(r, 'days'))) // sebelum akun KOL dibuat: baris salah tidak meninggalkan akun kosong
+      if (direction !== 'up' && direction !== 'down') throw new Error('direction must be up or down')
+      if (!col(r, 'text')) throw new Error('empty call text')
+      assertCallInput(col(r, 'source_url'), Number(col(r, 'days'))) // before the KOL account is created: a bad row leaves no empty account behind
       if (await addKol(db, col(r, 'handle'), col(r, 'display_name') || col(r, 'handle'))) result.kols++
       await addCall(db, read, { handle: col(r, 'handle'), asset, direction, horizonDays: Number(col(r, 'days')), sourceUrl: col(r, 'source_url'), text: col(r, 'text') }, now)
       result.calls++

@@ -9,14 +9,14 @@ export interface SnapshotRow {
   at: Date
 }
 
-/** Titik seri maksimum per aset (cukup untuk grafik kecil). */
+/** Maximum series points per asset (enough for a small chart). */
 const MAX_POINTS = 96
-/** Perubahan hanya dihitung dari riwayat sekurang-kurangnya ini (tidak menebak dari data sebentar). */
+/** A change is only computed from at least this much history (never guessed from a short span). */
 const MIN_WINDOW_MS = 3600_000
-/** Harga DEX dianggap sepasang dengan oracle bila diambil dalam selang ini. */
+/** A DEX price pairs with the oracle price when it was taken within this interval. */
 const PAIR_MS = 30 * 60_000
 
-/** Harga untuk tampilan: dua desimal, dibulatkan ke bawah (nilai mentah tetap dikirim utuh). */
+/** Display price: two decimals, rounded down (the raw value is still sent in full). */
 function formatPrice(raw: bigint, decimals: number): string {
   const cents = decimals >= 2 ? raw / 10n ** BigInt(decimals - 2) : raw * 10n ** BigInt(2 - decimals)
   return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`
@@ -24,7 +24,7 @@ function formatPrice(raw: bigint, decimals: number): string {
 
 const amount = (raw: bigint, decimals: number) => ({ raw: raw.toString(), decimals, formatted: formatPrice(raw, decimals) })
 
-/** Selisih (bps, dibulatkan ke nol) harga a terhadap b; desimal dinormalkan. */
+/** Difference (bps, truncated toward zero) of price a against b; decimals are normalised. */
 function gapBps(a: bigint, aDec: number, b: bigint, bDec: number): number {
   const d = Math.max(aDec, bDec)
   const A = a * 10n ** BigInt(d - aDec)
@@ -32,7 +32,7 @@ function gapBps(a: bigint, aDec: number, b: bigint, bDec: number): number {
   return Number(((A - B) * 10_000n) / B)
 }
 
-/** Rows harus berurutan naik menurut `at`. */
+/** Rows must be in ascending `at` order. */
 export function buildMarket(rows: readonly SnapshotRow[], t: Date): MarketResponse {
   const bySymbol = new Map<string, SnapshotRow[]>()
   for (const r of rows) bySymbol.set(r.asset, [...(bySymbol.get(r.asset) ?? []), r])

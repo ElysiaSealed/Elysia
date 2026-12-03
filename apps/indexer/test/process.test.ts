@@ -9,7 +9,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test indexer dilewati')
+  console.warn('Test Postgres unavailable: indexer tests skipped')
 }
 
 const TOKEN = '0x00000000000000000000000000000000000000aa'
@@ -50,7 +50,7 @@ const sell: PonsLog = {
 }
 
 describe('redFlagsFor', () => {
-  it('menandai hanya di atas ambang; tidak menebak bila pajak tidak terbaca', () => {
+  it('flags only above the threshold; no guessing when the tax cannot be read', () => {
     expect(redFlagsFor(500, 500)).toEqual([])
     expect(redFlagsFor(501, 500)).toEqual([HIGH_CREATOR_TAX_FLAG])
     expect(redFlagsFor(null, 500)).toEqual([])
@@ -66,7 +66,7 @@ describe.skipIf(!dbUp)('processLogs', () => {
     await client.end()
   })
 
-  it('menyimpan launch dan trade (urutan log dibalik pun benar)', async () => {
+  it('stores launches and trades (correct even with reversed log order)', async () => {
     const r = await processLogs(deps(100), [sell, buy, launch])
     expect(r).toEqual({ launches: 1, trades: 2, graduations: 0 })
     const [t] = await db.select().from(ponsTokens)
@@ -81,30 +81,30 @@ describe.skipIf(!dbUp)('processLogs', () => {
     expect(trades.find((x) => x.side === 'sell')!.quoteAmount).toBe('2000000')
   })
 
-  it('creator tax tinggi -> red flag', async () => {
+  it('high creator tax -> red flag', async () => {
     await processLogs(deps(1500), [launch])
     const [t] = await db.select().from(ponsTokens)
     expect(t!.redFlags).toEqual([HIGH_CREATOR_TAX_FLAG])
   })
 
-  it('idempoten: diproses dua kali tidak menggandakan', async () => {
+  it('idempotent: processing twice does not duplicate', async () => {
     await processLogs(deps(0), [launch, buy])
     const r = await processLogs(deps(0), [launch, buy])
     expect(r).toEqual({ launches: 0, trades: 0, graduations: 0 })
     expect(await db.select().from(ponsTrades)).toHaveLength(1)
   })
 
-  it('CurveCompleted menandai graduation sekali, dengan waktu blok event', async () => {
+  it('CurveCompleted marks graduation once, with the event block time', async () => {
     const done: PonsLog = { eventName: 'CurveCompleted', args: { token: TOKEN }, address: CURVE, blockNumber: 20n, logIndex: 1, transactionHash: tx(9) }
     expect((await processLogs(deps(0), [launch, buy, done])).graduations).toBe(1)
     const [t] = await db.select().from(ponsTokens)
     expect(t!.graduatedAt!.toISOString()).toBe(new Date(Date.UTC(2026, 9, 31, 0, 0, 20)).toISOString())
-    // diproses lagi dengan blok berbeda: tidak menimpa
+    // processed again with a different block: not overwritten
     expect((await processLogs(deps(0), [{ ...done, blockNumber: 99n, transactionHash: tx(10) }])).graduations).toBe(0)
     expect((await db.select().from(ponsTokens))[0]!.graduatedAt!.getTime()).toBe(t!.graduatedAt!.getTime())
   })
 
-  it('trade dari curve tak dikenal diabaikan', async () => {
+  it('trades from unknown curves are ignored', async () => {
     const r = await processLogs(deps(0), [{ ...buy, address: '0x00000000000000000000000000000000000000ee' }])
     expect(r.trades).toBe(0)
   })

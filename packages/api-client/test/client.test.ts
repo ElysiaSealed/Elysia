@@ -17,8 +17,8 @@ import {
   askPlanResponseSchema,
 } from '../src'
 
-describe('fixture cocok dengan skema response', () => {
-  it('proof (kosong & terisi)', () => {
+describe('fixtures match the response schema', () => {
+  it('proof (empty and filled)', () => {
     expect(() => proofResponseSchema.parse(fixtures.proof)).not.toThrow()
     expect(() => proofResponseSchema.parse(fixtures.proofPopulated)).not.toThrow()
   })
@@ -29,7 +29,7 @@ describe('fixture cocok dengan skema response', () => {
   it('burn', () => expect(() => burnResponseSchema.parse(fixtures.burn)).not.toThrow())
   it('pricing', () => expect(() => pricingResponseSchema.parse(fixtures.pricing)).not.toThrow())
   it('leaderboard', () => expect(() => leaderboardResponseSchema.parse(fixtures.leaderboard)).not.toThrow())
-  it('login wallet dan me', () => {
+  it('wallet login and me', () => {
     expect(() => nonceResponseSchema.parse(fixtures.nonce)).not.toThrow()
     expect(() => sessionResponseSchema.parse(fixtures.session)).not.toThrow()
     expect(() => meResponseSchema.parse(fixtures.me)).not.toThrow()
@@ -39,7 +39,7 @@ describe('fixture cocok dengan skema response', () => {
 })
 
 describe('createApiClient', () => {
-  it('mode fixture mengembalikan data tervalidasi tanpa jaringan', async () => {
+  it('fixture mode returns validated data without a network', async () => {
     const c = createApiClient({ useFixtures: true })
     expect((await c.getProof()).stats.winRate).toBeNull()
     expect((await c.getRugRadar()).items[0]?.riskDataAvailable).toBe(false)
@@ -47,14 +47,14 @@ describe('createApiClient', () => {
     expect((await c.getPrediction(7)).revealed?.won).toBe(true)
   })
 
-  it('varian proof terisi', async () => {
+  it('filled proof variant', async () => {
     const c = createApiClient({ useFixtures: true, proofFixture: 'populated' })
     const p = await c.getProof()
     expect(p.formatted.winRate).toBe('62.5%')
     expect(p.current?.day).toBe(1)
   })
 
-  it('memanggil baseUrl dan memvalidasi response', async () => {
+  it('calls baseUrl and validates the response', async () => {
     const urls: string[] = []
     const c = createApiClient({
       baseUrl: 'https://api.example.test/',
@@ -67,7 +67,7 @@ describe('createApiClient', () => {
     expect(urls).toEqual(['https://api.example.test/burn'])
   })
 
-  it('menolak response yang bentuknya salah', async () => {
+  it('rejects a response with the wrong shape', async () => {
     const c = createApiClient({
       baseUrl: 'https://api.example.test',
       fetchImpl: (async () => new Response(JSON.stringify({ nope: 1 }), { status: 200 })) as unknown as typeof fetch,
@@ -75,7 +75,7 @@ describe('createApiClient', () => {
     await expect(c.getProof()).rejects.toThrow()
   })
 
-  it('HTTP error dilempar', async () => {
+  it('HTTP errors are thrown', async () => {
     const c = createApiClient({
       baseUrl: 'https://api.example.test',
       fetchImpl: (async () => new Response('x', { status: 503 })) as unknown as typeof fetch,

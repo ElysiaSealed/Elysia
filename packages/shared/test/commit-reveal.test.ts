@@ -3,7 +3,7 @@ import vectors from '../test-vectors/commit-reveal.json'
 import { computePredictionHash, type Direction } from '../src/commit-reveal'
 
 describe('computePredictionHash', () => {
-  it.each(vectors.vectors)('cocok dengan vektor bersama Solidity: "$text"', (v) => {
+  it.each(vectors.vectors)('matches the shared Solidity vector: "$text"', (v) => {
     expect(
       computePredictionHash({
         text: v.text,
@@ -15,7 +15,7 @@ describe('computePredictionHash', () => {
     ).toBe(v.hash)
   })
 
-  it('setiap field mengubah hash', () => {
+  it('every field changes the hash', () => {
     const v = vectors.vectors[0]!
     const base = {
       text: v.text,

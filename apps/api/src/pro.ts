@@ -7,20 +7,20 @@ import type { Db } from './app'
 import { verifyUsdgPayment, type AskConfig } from './ask'
 
 export interface ProConfig {
-  /** Pembayaran USDG on-chain; `minAmount` = harga satu periode (7 USDG = 7_000_000). */
+  /** On-chain USDG payment; `minAmount` = the price of one period (7 USDG = 7_000_000). */
   payment: AskConfig
-  /** Lama satu periode (brief: $7/bulan = 30 hari). */
+  /** Length of one period (30 days). */
   days: number
-  /** Chain tempat USDG berada (mainnet 4663), untuk membangun transfer di wallet. */
+  /** Chain where USDG lives, to build the transfer in the wallet. */
   chainId: number
   currency?: 'USDG' | 'USDC'
-  /** Data jaringan untuk menambahkannya ke wallet (wallet_addEthereumChain). */
+  /** Network data to add it to a wallet (wallet_addEthereumChain). */
   chain?: { name: string; rpcUrl: string; explorerUrl: string }
-  /** Username bot Telegram tanpa @. Kosong = tautan Telegram nonaktif. */
+  /** Telegram bot username without @. Empty = Telegram link disabled. */
   telegramBot?: string
-  /** Selang polling stream alert ke database (ms). */
+  /** How often the alert stream polls the database (ms). */
   alertPollMs?: number
-  /** Selang heartbeat SSE (ms), agar proxy tidak memutus koneksi diam. */
+  /** SSE heartbeat interval (ms), so a proxy does not drop an idle connection. */
   heartbeatMs?: number
 }
 
@@ -41,8 +41,8 @@ export type SubscribeResult =
   | { ok: false; status: 402 | 403 | 409; error: string }
 
 /**
- * Pembayaran sah = transfer USDG ke penerima di tx sukses, nilai >= harga, dikirim oleh alamat sesi.
- * Membayar kelipatan harga memberi kelipatan periode. Masa aktif diperpanjang dari akhir masa aktif yang masih berjalan.
+ * A valid payment = a USDG transfer to the recipient in a successful tx, value >= price, sent by the session address.
+ * Paying a multiple of the price grants that many periods. The expiry extends from the end of a still running period.
  */
 export async function subscribe(db: Db, cfg: ProConfig, address: string, txHash: string, now: Date): Promise<SubscribeResult> {
   const hash = txHash.toLowerCase()
@@ -51,7 +51,7 @@ export async function subscribe(db: Db, cfg: ProConfig, address: string, txHash:
 
   const pay = await verifyUsdgPayment(cfg.payment, txHash as Hex)
   if (!pay.ok) return { ok: false, status: 402, error: pay.reason }
-  // Pembayaran milik pengirimnya: mencegah orang lain mengklaim tx yang bukan miliknya.
+  // A payment belongs to its sender: this stops others from claiming a tx that is not theirs.
   if (pay.payer.toLowerCase() !== address.toLowerCase()) return { ok: false, status: 403, error: 'payer_mismatch' }
 
   const periods = Number(pay.amount / cfg.payment.minAmount)
@@ -81,7 +81,7 @@ export async function subscribe(db: Db, cfg: ProConfig, address: string, txHash:
   })
 }
 
-/** Kode tautan Telegram sekali pakai. Kode lama milik alamat yang sama dan kode kedaluwarsa dibersihkan. */
+/** Single-use Telegram link code. Old codes of the same address and expired codes are removed. */
 export async function createLinkCode(db: Db, address: string, now: Date) {
   await db.delete(telegramLinkCodes).where(lt(telegramLinkCodes.expiresAt, now))
   await db.delete(telegramLinkCodes).where(eq(telegramLinkCodes.address, address))

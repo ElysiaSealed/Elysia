@@ -3,19 +3,19 @@ import { optionalEncKey, optionalPrivateKey, normalizeEncKey, normalizePrivateKe
 
 const HEX = 'ab'.repeat(32)
 
-describe('normalisasi kunci', () => {
-  it('private key: terima dengan/tanpa 0x, spasi, kutip, baris baru; hasil selalu 0x + 64 hex', () => {
+describe('key normalisation', () => {
+  it('private key: accepts with or without 0x, spaces, quotes, newlines; the result is always 0x + 64 hex', () => {
     for (const v of [HEX, `0x${HEX}`, `0X${HEX}`, ` ${HEX}\n`, `"0x${HEX}"`, `'${HEX}'`]) expect(normalizePrivateKey(v)).toBe(`0x${HEX}`)
   })
-  it('kunci enkripsi: tanpa 0x', () => {
+  it('encryption key: without 0x', () => {
     expect(normalizeEncKey(` 0x${HEX} `)).toBe(HEX)
     expect(normalizeEncKey(HEX)).toBe(HEX)
   })
-  it('skema: kosong = tidak diisi; bentuk salah ditolak tanpa membocorkan nilainya', () => {
+  it('schema: empty = not set; a malformed value is rejected without leaking it', () => {
     expect(optionalPrivateKey.parse('')).toBe('')
     expect(optionalPrivateKey.parse(undefined)).toBeUndefined()
     expect(optionalPrivateKey.parse(HEX)).toBe(`0x${HEX}`)
-    const secret = 'rahasia-yang-salah-123'
+    const secret = 'not-a-real-value'
     const r = optionalPrivateKey.safeParse(secret)
     expect(r.success).toBe(false)
     if (!r.success) expect(JSON.stringify(r.error.issues)).not.toContain(secret)

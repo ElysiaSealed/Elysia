@@ -12,7 +12,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test holder dilewati')
+  console.warn('Test Postgres unavailable: holder tests skipped')
 }
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
@@ -39,7 +39,7 @@ const base = (over: Partial<HolderDeps> = {}): HolderDeps => ({
 })
 
 describe('computeRedFlags', () => {
-  it('menggabungkan pajak creator dan konsentrasi holder; null = tidak menebak', () => {
+  it('combines creator tax and holder concentration; null = no guessing', () => {
     const cfg = { highCreatorTaxBps: 500, concentratedBps: 2000 }
     expect(computeRedFlags({ creatorTaxBps: 100, topHolderShareBps: 1999 }, cfg)).toEqual([])
     expect(computeRedFlags({ creatorTaxBps: 100, topHolderShareBps: 2000 }, cfg)).toEqual([HOLDERS_CONCENTRATED_FLAG])
@@ -62,41 +62,41 @@ describe.skipIf(!dbUp)('applyTransfers', () => {
   })
   const token = async () => (await db.select().from(ponsTokens))[0]!
 
-  it('curve memegang suplai awal: tidak dihitung sebagai holder, konsentrasi mengikuti pembeli terbesar', async () => {
-    // mint ke curve, lalu dua pembeli: Alice 25%, Bob 5%
+  it('the curve holds the initial supply: not counted as a holder, concentration follows the largest buyer', async () => {
+    // mint to the curve, then two buyers: Alice 25%, Bob 5%
     await applyTransfers(base(), [tr(ZERO, CURVE, SUPPLY), tr(CURVE, ALICE, SUPPLY / 4n), tr(CURVE, BOB, SUPPLY / 20n)])
     const t = await token()
     expect(t.topHolderShareBps).toBe(2500)
     expect(t.redFlags).toEqual([HOLDERS_CONCENTRATED_FLAG])
   })
 
-  it('di bawah ambang: tanpa flag; saldo dilanjutkan antar chunk (delta)', async () => {
+  it('below the threshold: no flag; balances carry across chunks (delta)', async () => {
     await applyTransfers(base(), [tr(ZERO, CURVE, SUPPLY), tr(CURVE, ALICE, SUPPLY / 10n)])
     expect((await token()).topHolderShareBps).toBe(1000)
     expect((await token()).redFlags).toEqual([])
-    // chunk berikutnya: Alice membeli lagi -> 30%
+    // next chunk: Alice buys again -> 30%
     await applyTransfers(base(), [tr(CURVE, ALICE, (SUPPLY * 2n) / 10n, { blockNumber: 11n })])
     const t = await token()
     expect(t.topHolderShareBps).toBe(3000)
     expect(t.redFlags).toEqual([HOLDERS_CONCENTRATED_FLAG])
   })
 
-  it('flag hilang bila holder menjual; pool, burn, dan curve tidak dihitung', async () => {
+  it('the flag clears when the holder sells; pool, burn and curve are not counted', async () => {
     await applyTransfers(base(), [tr(ZERO, CURVE, SUPPLY), tr(CURVE, ALICE, SUPPLY / 2n)])
     expect((await token()).redFlags).toEqual([HOLDERS_CONCENTRATED_FLAG])
-    // Alice memindahkan ke pool (liquidity) dan sebagian ke Carol: tidak ada holder biasa di atas 20%
+    // Alice moves to the pool (liquidity) and part to Carol: no ordinary holder is above 20%
     await applyTransfers(base(), [tr(ALICE, POOL, SUPPLY / 4n), tr(ALICE, CAROL, SUPPLY / 20n), tr(ALICE, a(0xdead), SUPPLY / 20n)])
     const t = await token()
     expect(t.topHolderShareBps).toBe(1500) // sisa Alice 15%
     expect(t.redFlags).toEqual([])
   })
 
-  it('riwayat tidak lengkap (saldo negatif): konsentrasi null, tidak ditebak', async () => {
-    await applyTransfers(base(), [tr(ALICE, BOB, 5n * E18)]) // tanpa mint: Alice -5
+  it('incomplete history (negative balance): concentration is null, not guessed', async () => {
+    await applyTransfers(base(), [tr(ALICE, BOB, 5n * E18)]) // no mint: Alice -5
     expect((await token()).topHolderShareBps).toBeNull()
   })
 
-  it('token yang tidak dikenal diabaikan', async () => {
+  it('unknown tokens are ignored', async () => {
     const r = await applyTransfers(base(), [tr(ZERO, ALICE, E18, { token: a(0x99) })])
     expect(r.holderTokens).toBe(0)
     expect(await db.select().from(tokenHolders)).toHaveLength(0)
@@ -110,9 +110,9 @@ describe.skipIf(!dbUp)('applyTransfers', () => {
     })
     const nvda = (value: bigint, over: Partial<TransferLog> = {}) => tr(ALICE, BOB, value, { token: NVDA, ...over })
 
-    it('mencatat transfer >= ambang USD; yang kecil, atau tanpa harga, tidak', async () => {
-      const p = 20_528_000_000n // $205,28
-      // 500 NVDA = $102.640 (lolos), 100 NVDA = $20.528 (tidak)
+    it('records transfers >= the USD threshold; smaller ones, or ones without a price, are not', async () => {
+      const p = 20_528_000_000n // $205.28
+      // 500 NVDA = $102,640 (passes), 100 NVDA = $20,528 (does not)
       const r = await applyTransfers(base({ whale: whale(p) }), [nvda(500n * E18), nvda(100n * E18)])
       expect(r.whales).toBe(1)
       const [w] = await db.select().from(whaleTransfers)
@@ -120,7 +120,7 @@ describe.skipIf(!dbUp)('applyTransfers', () => {
       expect((await applyTransfers(base({ whale: whale(null) }), [nvda(10_000n * E18)])).whales).toBe(0)
     })
 
-    it('idempoten per transfer', async () => {
+    it('idempotent per transfer', async () => {
       const t = nvda(1_000n * E18)
       await applyTransfers(base({ whale: whale(20_528_000_000n) }), [t])
       expect((await applyTransfers(base({ whale: whale(20_528_000_000n) }), [t])).whales).toBe(0)
@@ -130,7 +130,7 @@ describe.skipIf(!dbUp)('applyTransfers', () => {
 
   describe('Burned event', () => {
     const log = (n: number) => ({ args: { caller: ALICE, pairSpent: 5n * E18, elysBurned: 1_000n * E18 }, blockNumber: 10n, logIndex: n, transactionHash: `0x${'ab'.repeat(32)}` })
-    it('mengisi tabel burns (dibaca /burn), idempoten', async () => {
+    it('fills the burns table (read by /burn), idempotent', async () => {
       const bt = async () => new Date('2026-10-31T00:00:00Z')
       expect(await processBurns(db, [log(0), log(1)], bt)).toBe(2)
       expect(await processBurns(db, [log(0)], bt)).toBe(0)

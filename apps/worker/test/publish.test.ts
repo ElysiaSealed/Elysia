@@ -11,7 +11,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test penerbit dilewati')
+  console.warn('Test Postgres unavailable: publisher tests skipped')
 }
 
 const T0 = new Date('2026-11-02T12:00:00Z')
@@ -39,7 +39,7 @@ async function seed(kind: string, content: string, mode: 'dry' | 'live' = 'live'
 }
 const statusOf = async (id: number) => (await db.select().from(postQueue).where(eq(postQueue.id, id)))[0]!
 
-describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
+describe.skipIf(!dbUp)('X publisher (live mode)', () => {
   beforeEach(async () => {
     await db.delete(proAlerts)
     await db.delete(postQueue)
@@ -52,7 +52,7 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     await client.end()
   })
 
-  it('penerbit hanya butuh db dan kebijakan: terbit tanpa ledger/commit-reveal', async () => {
+  it('the publisher needs only the db and a policy: publishes without ledger or commit-reveal', async () => {
     const id = await seed('pulse', 'halo')
     const { x, sent } = fakeX()
     const minimal: PublishDeps = { db, publish: { x, liveCap: 2, minGapMs: 30 * MIN, kinds: ['pulse'] } }
@@ -60,7 +60,7 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     expect(sent).toEqual(['halo'])
   })
 
-  it('tanpa kebijakan penerbitan (tanpa kredensial X) post live menunggu dan siklus tidak gagal', async () => {
+  it('without a publishing policy (no X credentials) live posts wait and the cycle does not fail', async () => {
     const id = await seed('daily_summary', 'a')
     expect(await publishDue(deps(), T0)).toEqual([])
     expect((await statusOf(id)).status).toBe('approved')
@@ -82,21 +82,21 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     expect((await statusOf(id)).status).toBe('approved')
   })
 
-  it('batas jumlah post: berhenti setelah batas tercapai, sisanya tetap menunggu', async () => {
+  it('post cap: stops once reached, the rest stay queued', async () => {
     const { x, sent } = fakeX()
-    const [a, b, c] = [await seed('daily_summary', 'satu'), await seed('daily_summary', 'dua'), await seed('daily_summary', 'tiga')]
+    const [a, b, c] = [await seed('daily_summary', 'one'), await seed('daily_summary', 'two'), await seed('daily_summary', 'three')]
     const published = await publishDue(deps({ x, liveCap: 2, minGapMs: 0 }), T0)
     expect(published).toEqual([a, b])
-    expect(sent).toEqual(['satu', 'dua'])
+    expect(sent).toEqual(['one', 'two'])
     expect((await statusOf(c)).status).toBe('approved')
-    // batas sudah penuh: siklus berikutnya tidak mengirim apa pun
+    // the cap is full: the next cycle sends nothing
     expect(await publishDue(deps({ x, liveCap: 2, minGapMs: 0 }), new Date(T0.getTime() + 60 * MIN))).toEqual([])
     expect(sent).toHaveLength(2)
-    // batas dinaikkan: post yang menunggu terbit
+    // cap raised: the waiting post is published
     expect(await publishDue(deps({ x, liveCap: 3, minGapMs: 0 }), new Date(T0.getTime() + 60 * MIN))).toEqual([c])
   })
 
-  it('liveCap 0 = tidak ada post live', async () => {
+  it('liveCap 0 = no live posts', async () => {
     const { x, sent } = fakeX()
     const id = await seed('daily_summary', 'a')
     expect(await publishDue(deps({ x, liveCap: 0, minGapMs: 0 }), T0)).toEqual([])
@@ -104,26 +104,26 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     expect((await statusOf(id)).status).toBe('approved')
   })
 
-  it('jeda minimum 30 menit: satu post per jeda', async () => {
+  it('minimum gap of 30 minutes: one post per gap', async () => {
     const { x, sent } = fakeX()
     const policy = { x, liveCap: 10, minGapMs: 30 * MIN }
-    const [a, b] = [await seed('daily_summary', 'satu'), await seed('daily_summary', 'dua')]
+    const [a, b] = [await seed('daily_summary', 'one'), await seed('daily_summary', 'two')]
     expect(await publishDue(deps(policy), T0)).toEqual([a])
     expect(await publishDue(deps(policy), new Date(T0.getTime() + 29 * MIN))).toEqual([])
     expect(await publishDue(deps(policy), new Date(T0.getTime() + 30 * MIN))).toEqual([b])
-    expect(sent).toEqual(['satu', 'dua'])
+    expect(sent).toEqual(['one', 'two'])
   })
 
-  it('hanya jenis post yang diizinkan yang keluar; yang lain tetap menunggu', async () => {
+  it('only allowed post kinds go out; others stay queued', async () => {
     const { x, sent } = fakeX()
-    const pred = await seed('prediction', 'prediksi')
-    const sum = await seed('daily_summary', 'ringkasan')
+    const pred = await seed('prediction', 'a prediction')
+    const sum = await seed('daily_summary', 'summary')
     expect(await publishDue(deps({ x, liveCap: 10, minGapMs: 0, kinds: ['daily_summary', 'pons_report'] }), T0)).toEqual([sum])
-    expect(sent).toEqual(['ringkasan'])
+    expect(sent).toEqual(['summary'])
     expect((await statusOf(pred)).status).toBe('approved')
   })
 
-  it('id post X disimpan, biaya dicatat, dan post tidak terkirim dua kali', async () => {
+  it('the X post id is stored, the cost recorded, and the post is not sent twice', async () => {
     const { x, sent } = fakeX(async () => ({ id: '777' }))
     const id = await seed('daily_summary', 'a')
     await publishDue(deps({ x, liveCap: 10, minGapMs: 0 }), T0)
@@ -136,10 +136,10 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     expect(costs.map((c) => [c.category, c.ref, c.usdMicros])).toEqual([['x_api', 'post', 15_000n]])
   })
 
-  it('galat sementara: post kembali ke antrian dan dicoba lagi; tidak dihitung ke batas', async () => {
+  it('transient error: the post returns to the queue and is retried; not counted toward the cap', async () => {
     let fail = true
     const { x } = fakeX(async () => {
-      if (fail) throw new XApiError('X menjawab 503', 503, true)
+      if (fail) throw new XApiError('X answered 503', 503, true)
       return { id: '5' }
     })
     const id = await seed('daily_summary', 'a')
@@ -150,9 +150,9 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     expect(await publishDue(deps({ x, liveCap: 1, minGapMs: 0 }), new Date(T0.getTime() + MIN))).toEqual([id])
   })
 
-  it('galat permanen (mis. duplikat): post ditolak dan tidak diulang terus', async () => {
+  it('permanent error (e.g. duplicate): the post is rejected and not retried forever', async () => {
     const { x, sent } = fakeX(async () => {
-      throw new XApiError('X menolak post (403): duplicate content', 403, false)
+      throw new XApiError('X rejected the post (403): duplicate content', 403, false)
     })
     const id = await seed('daily_summary', 'a')
     expect(await publishDue(deps({ x, liveCap: 10, minGapMs: 0 }), T0)).toEqual([])
@@ -177,7 +177,7 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
 
   it('halts after an account block: the failed post is not retried and the rest stay queued', async () => {
     const { x, sent } = fakeX(async () => {
-      throw new XApiError('X menolak post (403): temporarily locked', 403, false, true)
+      throw new XApiError('X rejected the post (403): temporarily locked', 403, false, true)
     })
     const policy = { x, liveCap: 10, minGapMs: 0 }
     const [a, b] = [await seed('daily_summary', 'one'), await seed('daily_summary', 'two')]
@@ -188,7 +188,7 @@ describe.skipIf(!dbUp)('penerbit X (mode live)', () => {
     expect((await statusOf(b)).status).toBe('approved')
   })
 
-  it('post dry tidak pernah menyentuh X', async () => {
+  it('dry posts never touch X', async () => {
     const { x, sent } = fakeX()
     const id = await seed('daily_summary', 'a', 'dry')
     expect(await publishDue(deps({ x, liveCap: 0, minGapMs: 0 }), T0)).toEqual([id])

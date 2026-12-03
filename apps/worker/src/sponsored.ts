@@ -14,19 +14,19 @@ export interface SponsoredDeps {
 }
 
 export interface SponsoredRequest {
-  /** Nama klien (label operator), mis. nama proyek. */
+  /** Client name (operator label), e.g. the project name. */
   client: string
-  /** Kontrak token yang diriset; harus sudah ada di indexer dan berumur >= 1 jam. */
+  /** Token contract to research; it must already be in the indexer and at least 1 hour old. */
   token: string
-  /** Bukti pembayaran ($750): hash tx, nomor invoice, dsb. */
+  /** Proof of payment ($750): tx hash, invoice number and so on. */
   paymentRef: string
 }
 
 export class SponsoredError extends Error {}
 
 const requestSchema = z.object({
-  client: z.string().trim().regex(/^[A-Za-z0-9 .&'_-]{1,40}$/, 'nama klien 1-40 karakter (huruf, angka, spasi, . & \' _ -)'),
-  token: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'alamat token tidak valid'),
+  client: z.string().trim().regex(/^[A-Za-z0-9 .&'_-]{1,40}$/, 'client name must be 1-40 characters (letters, digits, spaces, . & \' _ -)'),
+  token: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'invalid token address'),
   paymentRef: z.string().trim().min(3).max(120),
 })
 const textSchema = z.object({ text: z.string().min(10).max(280) })
@@ -60,16 +60,16 @@ Reply with JSON ONLY: {"text": "Sponsored: <post text>"}`
 }
 
 /**
- * Alur internal konten sponsor ($750 per laporan): data indexer -> LLM (model besar) -> RiskGuard tipe `sponsored`
- * (wajib berawalan "Sponsored", tanpa rekomendasi) -> antrian persetujuan manusia. Sponsor tidak pernah mengubah angka:
- * red flag tetap ditampilkan. Token tidak dikenal atau < 1 jam ditolak sebelum LLM dipanggil.
+ * Internal flow for sponsored content ($750 per report): indexer data -> LLM (large model) -> RiskGuard type `sponsored`
+ * (must start with "Sponsored", no recommendation) -> human approval queue. A sponsor never changes the numbers:
+ * red flags are still shown. Unknown tokens or tokens under 1 hour old are rejected before the LLM is called.
  */
 export async function createSponsoredPost(d: SponsoredDeps, req: SponsoredRequest, now = new Date()): Promise<{ reportId: number; postId: number; status: EnqueueResult['status'] }> {
   const p = requestSchema.safeParse(req)
   if (!p.success) throw new SponsoredError(p.error.issues.map((i) => i.message).join('; '))
   const facts = await loadTokenFacts(d.db, p.data.token, now)
-  if (!facts) throw new SponsoredError('token tidak dikenal indexer; tidak ada data untuk ditulis')
-  if (facts.ageSeconds < 3600) throw new SponsoredError('token berumur < 1 jam; tidak dibahas (aturan RiskGuard)')
+  if (!facts) throw new SponsoredError('token unknown to the indexer; there is no data to write about')
+  if (facts.ageSeconds < 3600) throw new SponsoredError('token younger than 1 hour; not discussed (RiskGuard rule)')
 
   const { value, usages } = await generateStructured(d.llm, textSchema, { tier: 'large', system: sponsoredSystem, user: promptFor(p.data.client, facts) })
   await recordLlmCosts(d.db, usages)

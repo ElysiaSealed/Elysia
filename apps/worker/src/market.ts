@@ -7,10 +7,10 @@ import type { Db } from './queue'
 export interface MarketDeps {
   db: Db
   history: FeedHistory
-  /** Opsional; tanpa ini hanya harga oracle yang dicatat. */
+  /** Optional; without it only the oracle price is recorded. */
   dex?: DexSource
   assets: readonly OracleAsset[]
-  /** Snapshot lebih tua dari ini dihapus (API hanya membaca 24 jam). */
+  /** Older snapshots are deleted (the API only reads 24 hours). */
   retentionMs: number
 }
 
@@ -20,9 +20,9 @@ export interface MarketResult {
 }
 
 /**
- * Mencatat harga oracle (dan DEX bila ada pool yang cukup dalam dan selisihnya wajar) per aset ke price_snapshots.
- * Kolom `asset` berisi simbol (mis. "NVDA"). Satu aset gagal tidak menghentikan yang lain; yang basi atau tak terbaca dilewati.
- * Oracle dan DEX satu aset memakai `at` yang sama supaya API bisa memasangkannya.
+ * Records the oracle price (and DEX price when a deep enough pool exists with a plausible gap) per asset in price_snapshots.
+ * The `asset` column holds the symbol (e.g. "NVDA"). One failing asset does not stop the others; stale or unreadable ones are skipped.
+ * Oracle and DEX of one asset share the same `at` so the API can pair them.
  */
 export async function recordMarketSnapshots(d: MarketDeps, now: Date = new Date()): Promise<MarketResult> {
   const nowSec = BigInt(Math.floor(now.getTime() / 1000))
@@ -46,7 +46,7 @@ export async function recordMarketSnapshots(d: MarketDeps, now: Date = new Date(
       await d.db.insert(priceSnapshots).values({ asset: a.symbol, source: 'dex', price: q.priceE8.toString(), decimals: 8, at: now })
       res.dex++
     } catch {
-      // DEX gagal sesaat: seri DEX berlubang, oracle tetap tercatat.
+      // DEX failed briefly: the DEX series has a gap, the oracle price is still recorded.
     }
   }
   await d.db.delete(priceSnapshots).where(lt(priceSnapshots.at, new Date(now.getTime() - d.retentionMs)))

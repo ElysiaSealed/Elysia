@@ -4,7 +4,7 @@ type Report = AskResponse['report']
 export type Signal = Report['signals'][number]
 export type RiskLevel = Report['riskLevel']
 
-/** Ambang penilaian. Satu tempat supaya mudah ditinjau dan diubah; setiap ambang tercantum di catatan sinyal. */
+/** Scoring thresholds. Kept in one place so they are easy to review and change; each is listed in the signal notes. */
 export const THRESHOLDS = {
   creatorTaxWatchBps: 200,
   creatorTaxRiskBps: 500,
@@ -16,7 +16,7 @@ export const THRESHOLDS = {
   thinTradersRisk: 3,
   sellPressureWatchPct: 90,
   creatorSellShareRiskPct: 30,
-  // External tokens only. [di luar brief] PENDING: numbers are provisional.
+  // External tokens only. [outside brief] PENDING: numbers are provisional.
   liquidityWatchUsd: 5000,
   liquidityRiskUsd: 1000,
 } as const
@@ -35,7 +35,7 @@ export interface SignalInput {
 
 const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}%`
 
-/** Sinyal berbasis aturan tetap dari data indexer. Bukan prediksi dan bukan saran beli atau jual. */
+/** Fixed rule-based signals from indexer data. Not a prediction and not advice to buy or sell. */
 export function buildSignals(i: SignalInput): Signal[] {
   const T = THRESHOLDS
   const out: Signal[] = []
@@ -130,7 +130,7 @@ export function buildSignals(i: SignalInput): Signal[] {
   return out
 }
 
-/** Satu angka ringkas dari sinyal: salah satu `risk` = high, salah satu `watch` = medium, banyak `unknown` = unknown. */
+/** One summary level from the signals: any `risk` = high, any `watch` = medium, many `unknown` = unknown. */
 export function riskLevelOf(signals: Signal[]): RiskLevel {
   const unknown = signals.filter((s) => s.level === 'unknown').length
   if (signals.some((s) => s.level === 'risk')) return 'high'

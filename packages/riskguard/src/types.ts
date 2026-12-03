@@ -11,7 +11,7 @@ export const CONTENT_TYPES = [
 ] as const
 export type ContentType = (typeof CONTENT_TYPES)[number]
 
-/** Kode alasan stabil: dipakai log, test, dan CLI persetujuan. */
+/** Stable reason codes: used by logs, tests and the approval CLI. */
 export const REASON = {
   ADVICE_PHRASE: 'ADVICE_PHRASE',
   PRICE_TARGET: 'PRICE_TARGET',
@@ -33,26 +33,26 @@ export const riskGuardInputSchema = z.object({
   type: z.enum(CONTENT_TYPES),
   text: z.string(),
   /**
-   * Token yang dibahas, dari tool result indexer. `ageSeconds` null = umur tidak diketahui.
-   * Setiap alamat 0x di teks wajib ada di daftar ini.
+   * A discussed token, from indexer tool results. `ageSeconds` null = unknown age.
+   * Every 0x address in the text must be in this list.
    */
   tokens: z
     .array(z.object({ address: z.string().regex(/^0x[a-fA-F0-9]{40}$/), ageSeconds: z.number().int().nonnegative().nullable() }))
     .default([]),
-  /** false jika tool result kosong/gagal. Default false: tanpa bukti data lengkap, jawab "tidak tahu". */
+  /** false when the tool result is empty or failed. Default false: without evidence of complete data, answer "we do not know". */
   dataComplete: z.boolean().default(false),
   /**
-   * Fakta dari tool result (mis. "142.10", "35 bps", "0.35%", "7"). Jika diberikan, setiap angka di teks harus
-   * ada di sini (aturan pipeline 3: setiap angka dapat dilacak ke tool result). Tidak diberikan = aturan dilewati.
+   * Facts from tool results (e.g. "142.10", "35 bps", "0.35%", "7"). When given, every number in the text must be here
+   * (pipeline rule 3: every number is traceable to a tool result). Not given = the rule is skipped.
    */
   facts: z.array(z.string()).optional(),
 })
 export type RiskGuardInput = z.input<typeof riskGuardInputSchema>
 
 export interface RiskGuardConfig {
-  /** 'all' = semua post masuk antrian persetujuan (30 hari pertama); 'risky' = hanya yang berisiko. */
+  /** 'all' = every post enters the approval queue (first 30 days); 'risky' = only the risky ones. */
   approvalMode: 'all' | 'risky'
-  /** Umur minimum token yang boleh dibahas (detik). Brief: 1 jam. */
+  /** Minimum age of a token that may be discussed (seconds). Brief: 1 hour. */
   minTokenAgeSeconds: number
 }
 

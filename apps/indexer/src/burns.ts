@@ -9,7 +9,7 @@ export interface BurnLog {
   transactionHash: string
 }
 
-/** Burned event of the burn contract -> burns table (dibaca GET /burn). Idempoten per `${tx}-${logIndex}`. */
+/** Burned event of the burn contract -> burns table (read by GET /burn). Idempotent per `${tx}-${logIndex}`. */
 export async function processBurns(db: Db, logs: BurnLog[], blockTime: (n: bigint) => Promise<Date>): Promise<number> {
   let inserted = 0
   for (const l of logs) {

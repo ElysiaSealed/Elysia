@@ -6,7 +6,7 @@ const CREDS: XCredentials = { apiKey: 'ck', apiSecret: 'cs', accessToken: 'at', 
 const reply = (status: number, body: unknown) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
 
 describe('oauthHeader (OAuth 1.0a)', () => {
-  it('memuat parameter wajib, terurut, dan tanda tangan; nilai tetap untuk nonce dan waktu tetap', () => {
+  it('includes the required parameters, sorted, and the signature; fixed value for a fixed nonce and time', () => {
     const h = oauthHeader('POST', 'https://api.x.com/2/tweets', CREDS, 'abc123', 1_700_000_000)
     expect(h.startsWith('OAuth ')).toBe(true)
     expect(h).toContain('oauth_consumer_key="ck"')
@@ -19,18 +19,18 @@ describe('oauthHeader (OAuth 1.0a)', () => {
     expect(oauthHeader('POST', 'https://api.x.com/2/tweets', CREDS, 'abc123', 1_700_000_000)).toBe(h)
   })
 
-  it('tanda tangan berubah bila rahasia, nonce, atau URL berubah; rahasia tidak ikut di header', () => {
+  it('the signature changes when the secret, nonce or URL changes; the secret is not in the header', () => {
     const base = oauthHeader('POST', 'https://api.x.com/2/tweets', CREDS, 'n', 1)
-    expect(oauthHeader('POST', 'https://api.x.com/2/tweets', { ...CREDS, accessSecret: 'lain' }, 'n', 1)).not.toBe(base)
+    expect(oauthHeader('POST', 'https://api.x.com/2/tweets', { ...CREDS, accessSecret: 'other' }, 'n', 1)).not.toBe(base)
     expect(oauthHeader('POST', 'https://api.x.com/2/tweets', CREDS, 'm', 1)).not.toBe(base)
-    expect(oauthHeader('POST', 'https://api.x.com/2/lain', CREDS, 'n', 1)).not.toBe(base)
+    expect(oauthHeader('POST', 'https://api.x.com/2/other', CREDS, 'n', 1)).not.toBe(base)
     expect(base).not.toContain('cs')
     expect(base).not.toContain('"as"')
   })
 })
 
 describe('createXClient.post', () => {
-  it('mengirim teks dan mengembalikan id post', async () => {
+  it('sends the text and returns the post id', async () => {
     let seen: { url: string; init: RequestInit } | null = null
     const fetchFn = (async (url: string, init: RequestInit) => {
       seen = { url, init }
@@ -43,24 +43,24 @@ describe('createXClient.post', () => {
     expect((seen!.init.headers as Record<string, string>).authorization).toMatch(/^OAuth /)
   })
 
-  it('balasan membawa in_reply_to_tweet_id', async () => {
+  it('a reply carries in_reply_to_tweet_id', async () => {
     let body = ''
     const fetchFn = (async (_u: string, init: RequestInit) => {
       body = String(init.body)
       return reply(201, { data: { id: '42' } })
     }) as unknown as typeof fetch
-    await createXClient(CREDS, fetchFn).post('jawab', { replyTo: '99' })
-    expect(JSON.parse(body)).toEqual({ text: 'jawab', reply: { in_reply_to_tweet_id: '99' } })
+    await createXClient(CREDS, fetchFn).post('answer', { replyTo: '99' })
+    expect(JSON.parse(body)).toEqual({ text: 'answer', reply: { in_reply_to_tweet_id: '99' } })
   })
 
-  it('429, 5xx, dan jaringan putus = sementara (boleh dicoba lagi)', async () => {
-    for (const make of [() => reply(429, {}), () => reply(503, {}), () => Promise.reject(new Error('putus'))]) {
+  it('429, 5xx and a dropped network = transient (may be retried)', async () => {
+    for (const make of [() => reply(429, {}), () => reply(503, {}), () => Promise.reject(new Error('dropped'))]) {
       const fetchFn = (async () => make()) as unknown as typeof fetch
       await expect(createXClient(CREDS, fetchFn).post('x')).rejects.toMatchObject({ retryable: true })
     }
   })
 
-  it('4xx lain = permanen dan isi galat dibawa; kunci tidak ikut di pesan', async () => {
+  it('other 4xx = permanent and carries the error body; keys are not in the message', async () => {
     const fetchFn = (async () => reply(403, { detail: 'You are not allowed to create a Tweet with duplicate content.' })) as unknown as typeof fetch
     const err = await createXClient(CREDS, fetchFn).post('x').catch((e) => e)
     expect(err).toBeInstanceOf(XApiError)
@@ -83,14 +83,14 @@ describe('createXClient.post', () => {
     }
   })
 
-  it('jawaban sukses yang tidak dikenali ditolak', async () => {
-    const fetchFn = (async () => reply(200, { aneh: true })) as unknown as typeof fetch
+  it('an unrecognised success response is rejected', async () => {
+    const fetchFn = (async () => reply(200, { odd: true })) as unknown as typeof fetch
     await expect(createXClient(CREDS, fetchFn).post('x')).rejects.toMatchObject({ retryable: false })
   })
 })
 
 describe('verifyCredentials', () => {
-  it('GET /2/users/me dengan header OAuth dan mengembalikan akun', async () => {
+  it('GET /2/users/me with the OAuth header returns the account', async () => {
     let seen: { url: string; init: RequestInit } | null = null
     const fetchFn = (async (url: string, init: RequestInit) => {
       seen = { url, init }
@@ -102,7 +102,7 @@ describe('verifyCredentials', () => {
     expect((seen!.init.headers as Record<string, string>).authorization).toMatch(/^OAuth /)
   })
 
-  it('401 = kunci ditolak (permanen); isi galat dibawa tanpa kunci', async () => {
+  it('401 = keys rejected (permanent); carries the error body without keys', async () => {
     const fetchFn = (async () => reply(401, { title: 'Unauthorized' })) as unknown as typeof fetch
     const err = await verifyCredentials(CREDS, fetchFn).catch((e) => e)
     expect(err).toBeInstanceOf(XApiError)
@@ -111,15 +111,15 @@ describe('verifyCredentials', () => {
     expect(err.message).not.toContain('cs')
   })
 
-  it('429, 5xx, dan jaringan putus = sementara', async () => {
-    for (const make of [() => reply(429, {}), () => reply(502, {}), () => Promise.reject(new Error('putus'))]) {
+  it('429, 5xx and a dropped network = transient', async () => {
+    for (const make of [() => reply(429, {}), () => reply(502, {}), () => Promise.reject(new Error('dropped'))]) {
       const fetchFn = (async () => make()) as unknown as typeof fetch
       await expect(verifyCredentials(CREDS, fetchFn)).rejects.toMatchObject({ retryable: true })
     }
   })
 
-  it('jawaban sukses yang tidak dikenali ditolak', async () => {
-    const fetchFn = (async () => reply(200, { aneh: true })) as unknown as typeof fetch
+  it('an unrecognised success response is rejected', async () => {
+    const fetchFn = (async () => reply(200, { odd: true })) as unknown as typeof fetch
     await expect(verifyCredentials(CREDS, fetchFn)).rejects.toMatchObject({ retryable: false })
   })
 })

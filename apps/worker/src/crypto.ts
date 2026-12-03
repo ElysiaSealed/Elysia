@@ -3,11 +3,11 @@ import type { Hex } from 'viem'
 
 function toKey(keyHex: string): Buffer {
   const key = Buffer.from(keyHex.replace(/^0x/, ''), 'hex')
-  if (key.length !== 32) throw new Error('PREIMAGE_KEY harus 32 byte (64 karakter hex)')
+  if (key.length !== 32) throw new Error('PREIMAGE_KEY must be 32 bytes (64 hex characters)')
   return key
 }
 
-/** AES-256-GCM. Format: base64(iv[12] | tag[16] | ciphertext). Preimage (termasuk salt) hanya disimpan terenkripsi. */
+/** AES-256-GCM. Format: base64(iv[12] | tag[16] | ciphertext). The preimage (including the salt) is only stored encrypted. */
 export function encryptJson(keyHex: string, value: unknown): string {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', toKey(keyHex), iv)

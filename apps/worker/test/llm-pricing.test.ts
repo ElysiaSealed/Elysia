@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { MIMO_V26_PRICING, MockLlm, OpenAiCompatibleLlm, costMicros, generateStructured, pricingFromEnv } from '../src/llm'
 
-describe('harga LLM', () => {
-  it('costMicros: 1 juta token masuk + 1 juta keluar = jumlah harga per juta', () => {
+describe('LLM pricing', () => {
+  it('costMicros: 1 million input + 1 million output tokens = the sum of the per-million prices', () => {
     expect(costMicros(MIMO_V26_PRICING.large, 1_000_000, 1_000_000)).toBe(435_000n + 870_000n)
     expect(costMicros(MIMO_V26_PRICING.small, 1_000, 500)).toBe(140n + 140n)
   })
 
-  it('pricingFromEnv: default sementara, override per field', () => {
+  it('pricingFromEnv: placeholder default, per-field override', () => {
     expect(pricingFromEnv({})).toEqual(MIMO_V26_PRICING)
     const p = pricingFromEnv({ LLM_PRICE_LARGE_OUT_USD_MICROS: '1000000', LLM_PRICE_SMALL_IN_USD_MICROS: '' })
     expect(p.large.outPerMTokUsdMicros).toBe(1_000_000n)
@@ -22,7 +22,7 @@ describe('harga LLM', () => {
     expect(value).toEqual({ a: 'up, slightly', b: 'thin, weigh it' })
   })
 
-  it('adapter memakai harga sesuai tier model yang dipakai', async () => {
+  it('the adapter uses the price of the model tier in use', async () => {
     const fetchImpl = (async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 2_000_000, completion_tokens: 1_000_000 } }))) as typeof fetch
     const llm = new OpenAiCompatibleLlm({ baseUrl: 'https://x.test/v1', apiKey: 'k', modelSmall: 's', modelLarge: 'l', pricing: MIMO_V26_PRICING, fetchImpl })

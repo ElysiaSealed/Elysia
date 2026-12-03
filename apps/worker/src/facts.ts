@@ -7,12 +7,12 @@ import type { Db } from './queue'
 const HOUR_MS = 3_600_000
 export const DAY_MS = 24 * HOUR_MS
 
-/** Red flag yang boleh sampai ke prompt/teks. Nilai lain dari DB dibuang (data on-chain adalah input tak tepercaya). */
+/** Red flags allowed to reach the prompt or text. Other values from the database are dropped (on-chain data is untrusted input). */
 export const KNOWN_RED_FLAGS = ['High creator tax', 'Holders concentrated'] as const
 
 /**
- * Simbol token dibuat pencipta token (input tak tepercaya: bisa berisi iklan, "BUY", atau instruksi untuk LLM).
- * Hanya simbol alfanumerik pendek yang dipakai; selain itu null (teks memakai sebutan generik).
+ * A token symbol is chosen by the token creator (untrusted input: it may contain ads, "BUY", or instructions for the LLM).
+ * Only short alphanumeric symbols are used; otherwise null (the text uses a generic name).
  */
 export const safeSymbol = (s: string | null): string | null => (s && /^[A-Za-z0-9]{2,10}$/.test(s) ? s : null)
 
@@ -27,10 +27,10 @@ export interface TokenFacts {
   redFlags: string[]
 }
 
-/** Perbandingan alamat tanpa membedakan huruf besar/kecil (alamat tersimpan ber-checksum atau huruf kecil). */
+/** Case-insensitive address comparison (stored addresses are either checksummed or lowercase). */
 const sameAddress = (col: AnyPgColumn, address: string): SQL => sql`lower(${col}) = ${address.toLowerCase()}`
 
-/** Fakta satu token dari indexer. Null bila token tidak dikenal (jawaban: tidak tahu). */
+/** Facts about one token from the indexer. Null when the token is unknown (answer: we do not know). */
 export async function loadTokenFacts(db: Db, address: string, now: Date): Promise<TokenFacts | null> {
   const [t] = await db.select().from(ponsTokens).where(sameAddress(ponsTokens.address, address))
   if (!t) return null
@@ -50,15 +50,15 @@ export async function loadTokenFacts(db: Db, address: string, now: Date): Promis
 }
 
 export interface PonsHighlights {
-  /** Launch (dalam 24 jam terakhir) dengan trade terbanyak; umur >= 1 jam. */
+  /** The launch (in the last 24 hours) with the most trades; age >= 1 hour. */
   top: (TokenFacts & { trades24h: number }) | null
-  /** Semua launch yang memenuhi syarat `top`, urut trade terbanyak (maks. PULSE_CANDIDATES). Dipakai pulse agar token yang sudah dibahas tidak menutup yang lain. */
+  /** All launches that qualify for `top`, ordered by trades (max PULSE_CANDIDATES). Used by pulse so a covered token does not hide the others. */
   launches: (TokenFacts & { trades24h: number })[]
-  /** Token yang graduate dalam 24 jam terakhir; umur >= 1 jam (maks. PULSE_CANDIDATES). */
+  /** Tokens that graduated in the last 24 hours; age >= 1 hour (max PULSE_CANDIDATES). */
   graduated: TokenFacts[]
 }
 
-/** Jumlah kandidat per jenis yang dikembalikan; pulse memilih yang belum dibahas. */
+/** Number of candidates returned per kind; pulse picks one not yet covered. */
 const PULSE_CANDIDATES = 10
 
 export async function loadPonsHighlights(db: Db, now: Date, minAgeSeconds = 3600): Promise<PonsHighlights> {
@@ -71,7 +71,7 @@ export async function loadPonsHighlights(db: Db, now: Date, minAgeSeconds = 3600
     .orderBy(desc(count()))
     .limit(25)
 
-  // "Launch": diluncurkan dalam 24 jam terakhir (umur <= 24 jam), bukan token lama yang kebetulan ramai; dan umur >= 1 jam.
+  // "Launch": launched in the last 24 hours (age <= 24 hours), not an old token that happens to be busy; and age >= 1 hour.
   const launches: PonsHighlights['launches'] = []
   for (const row of busy) {
     const f = await loadTokenFacts(db, row.token, now)
@@ -92,11 +92,11 @@ export async function loadPonsHighlights(db: Db, now: Date, minAgeSeconds = 3600
 
 export interface WhaleSummary {
   count: number
-  /** Jumlah token utuh (tanpa desimal) yang dipindahkan, dihitung dari bigint. */
+  /** Whole tokens (without decimals) moved, computed from bigint. */
   totalTokens: string
 }
 
-/** Ringkasan transfer whale suatu token sejak `since` (dari indexer). Null bila tidak ada. */
+/** Summary of whale transfers of a token since `since` (from the indexer). Null when there are none. */
 export async function loadWhaleSummary(db: Db, token: string, since: Date): Promise<WhaleSummary | null> {
   const rows = await db
     .select({ amount: whaleTransfers.amount, decimals: whaleTransfers.decimals })

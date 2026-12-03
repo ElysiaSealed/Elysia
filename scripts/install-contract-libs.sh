@@ -1,6 +1,6 @@
 #!/bin/sh
-# Jalankan di: ROOT
-# Memasang dependensi Foundry (tidak di-commit) ke contracts/lib dengan versi yang dipin.
+# Run in: ROOT
+# Installs the Foundry dependencies (not committed) into contracts/lib at pinned versions.
 set -e
 cd "$(dirname "$0")/../contracts"
 mkdir -p lib

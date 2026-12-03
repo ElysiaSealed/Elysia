@@ -13,10 +13,10 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test pulse dilewati')
+  console.warn('Test Postgres unavailable: pulse tests skipped')
 }
 
-// created_at memakai jam DB sungguhan, jadi waktu uji adalah waktu nyata.
+// created_at uses the real database clock, so the test time is real time.
 const NOW = new Date()
 const NOW_SEC = BigInt(Math.floor(NOW.getTime() / 1000))
 const H = 3600n
@@ -96,20 +96,20 @@ afterAll(async () => {
 describe.skipIf(!dbUp)('pulse', () => {
   beforeEach(clean)
 
-  it('topik launch hanya membahas token itu: tidak ada data graduation token lain di prompt', async () => {
+  it('the launch topic covers only that token: no graduation data of other tokens in the prompt', async () => {
     await seedLaunch()
     await seedLaunch('0x00000000000000000000000000000000000000c4', 'OAK', 6, { graduatedAt: hoursAgo(2) })
     const gradText = 'OAK graduated from the Pons bonding curve within the last 24 hours. Creator tax 15.00% (1500 bps), top holder 25.00% (2500 bps).'
     const llm = new MockLlm(() => json(gradText))
     expect(await runPulse(make(llm), NOW)).toBe('queued')
     const prompt = llm.calls[0]!.user
-    // graduation didahulukan dari launch; prompt-nya tidak boleh memuat klaim launch paling ramai
+    // graduation comes before launch; its prompt must not carry the most active launch claim
     expect(prompt).toContain('graduatedWithinLast')
     expect(prompt).not.toContain('mostActiveLaunch')
     expect(prompt).not.toContain('graduationsLast24h')
   })
 
-  it('topik launch: prompt memuat jumlah trade token itu dan tidak memuat jumlah graduation', async () => {
+  it('launch topic: the prompt has that token trade count and no graduation count', async () => {
     await seedLaunch()
     const llm = new MockLlm(() => json(ponsText))
     expect(await runPulse(make(llm), NOW)).toBe('queued')
@@ -120,7 +120,7 @@ describe.skipIf(!dbUp)('pulse', () => {
     expect(prompt).not.toContain('"count"')
   })
 
-  it('launch paling ramai -> antrian jenis pulse; data nyata masuk prompt, alamat tidak', async () => {
+  it('busiest launch -> queued as pulse; real data goes into the prompt, the address does not', async () => {
     await seedLaunch()
     const llm = new MockLlm(() => json(ponsText))
     expect(await runPulse(make(llm), NOW)).toBe('queued')
@@ -130,7 +130,7 @@ describe.skipIf(!dbUp)('pulse', () => {
     expect(llm.calls[0]!.user).not.toContain(TOKEN)
   })
 
-  it('pulse yang belum terbit menahan pulse berikutnya (tidak menumpuk)', async () => {
+  it('an unpublished pulse holds back the next one (no pile-up)', async () => {
     await seedLaunch()
     const d = make(new MockLlm(() => json(ponsText)), { stock: true })
     expect(await runPulse(d, NOW)).toBe('queued')
@@ -138,7 +138,7 @@ describe.skipIf(!dbUp)('pulse', () => {
     expect(await db.select().from(postQueue)).toHaveLength(1)
   })
 
-  it('jarak minimum: pulse baru belum dibuat sebelum 30 menit, lalu memilih topik yang belum dibahas', async () => {
+  it('minimum interval: no new pulse before 30 minutes, then an uncovered topic is picked', async () => {
     await seedLaunch()
     const llm = new MockLlm((u) => json(u.user.includes('oraclePrice') ? stockText : ponsText))
     const d = make(llm, { stock: true })
@@ -148,10 +148,10 @@ describe.skipIf(!dbUp)('pulse', () => {
     expect(await runPulse(d, new Date(NOW.getTime() + 31 * MIN))).toBe('queued')
     const rows = await db.select().from(postQueue).orderBy(postQueue.id)
     expect(rows).toHaveLength(2)
-    expect(rows[1]!.content).toBe(stockText) // DODO sudah dibahas, jadi giliran Stock Token
+    expect(rows[1]!.content).toBe(stockText) // DODO already covered, so it is the Stock Token's turn
   })
 
-  it('tidak ada topik baru = tidak ada post (token yang sama tidak diulang)', async () => {
+  it('no new topic = no post (the same token is not repeated)', async () => {
     await seedLaunch()
     const d = make(new MockLlm(() => json(ponsText)))
     expect(await runPulse(d, NOW)).toBe('queued')
@@ -160,31 +160,31 @@ describe.skipIf(!dbUp)('pulse', () => {
     expect(await db.select().from(postQueue)).toHaveLength(1)
   })
 
-  it('tanpa data sama sekali = tidak ada post dan LLM tidak dipanggil', async () => {
+  it('no data at all = no post and the LLM is not called', async () => {
     const llm = new MockLlm(() => json(ponsText))
     expect(await runPulse(make(llm), NOW)).toBe('no_topic')
     expect(llm.calls).toHaveLength(0)
   })
 
-  it('token berumur < 1 jam tidak pernah dibahas', async () => {
+  it('tokens younger than 1 hour are never discussed', async () => {
     await seedLaunch(TOKEN, 'NEWB', 0.5)
     const llm = new MockLlm(() => json(ponsText))
     expect(await runPulse(make(llm), NOW)).toBe('no_topic')
     expect(llm.calls).toHaveLength(0)
   })
 
-  it('teks yang tidak menyebut topiknya ditolak (topik tidak bisa dilacak), dan topik gagal dilewati setelah 3 kali', async () => {
+  it('text that does not name its topic is rejected (the topic cannot be tracked), and a topic that failed 3 times is skipped', async () => {
     await seedLaunch()
     const llm = new MockLlm(() => json('Pons activity is high today with many trades in the last 24 hours.'))
     const d = make(llm)
     for (let i = 0; i < 3; i++) expect(await runPulse(d, NOW)).toBe('no_topic')
     expect(llm.calls).toHaveLength(3)
     expect(await runPulse(d, NOW)).toBe('no_topic')
-    expect(llm.calls).toHaveLength(3) // percobaan ke-4 tidak memanggil LLM
+    expect(llm.calls).toHaveLength(3) // the 4th attempt does not call the LLM
     expect(await db.select().from(postQueue)).toHaveLength(0)
   })
 
-  it('teks yang melanggar RiskGuard diblokir dan tidak masuk antrian terbit', async () => {
+  it('text that breaks RiskGuard is blocked and never enters the publish queue', async () => {
     await seedLaunch()
     const llm = new MockLlm(() => json('DODO is a strong buy, 4 trades in the last 24 hours.'))
     expect(await runPulse(make(llm), NOW)).toBe('blocked')
@@ -192,7 +192,7 @@ describe.skipIf(!dbUp)('pulse', () => {
     expect(row!.status).toBe('rejected')
   })
 
-  it('mode live: berhenti membuat pulse setelah batas post live tercapai', async () => {
+  it('live mode: stops creating pulses once the live post cap is reached', async () => {
     await seedLaunch()
     const llm = new MockLlm(() => json(ponsText))
     const d = make(llm, { mode: 'live', cfg: { liveCap: 2 } })
@@ -205,7 +205,7 @@ describe.skipIf(!dbUp)('pulse', () => {
     expect(llm.calls).toHaveLength(1)
   })
 
-  it('mode dry tidak terpengaruh batas post live', async () => {
+  it('dry mode is not affected by the live post cap', async () => {
     await seedLaunch()
     const d = make(new MockLlm(() => json(ponsText)), { mode: 'dry', cfg: { liveCap: 0 } })
     expect(await runPulse(d, NOW)).toBe('queued')

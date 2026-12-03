@@ -7,15 +7,15 @@ export interface PredictionPreimage {
   text: string
   asset: Address
   direction: Direction
-  /** detik */
+  /** seconds */
   horizon: number
-  /** bytes32, dirahasiakan sampai reveal */
+  /** bytes32, kept secret until reveal */
   salt: Hex
 }
 
 /**
  * keccak256(abi.encode(string text, address asset, uint8 direction, uint32 horizon, bytes32 salt))
- * Harus identik dengan `ElysiaLedger.computeHash`.
+ * Must be identical to `ElysiaLedger.computeHash`.
  */
 export function computePredictionHash(p: PredictionPreimage): Hex {
   return keccak256(

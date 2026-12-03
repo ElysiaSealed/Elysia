@@ -10,7 +10,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test KOL dilewati')
+  console.warn('Test Postgres unavailable: KOL tests skipped')
 }
 
 const FEED = '0x00000000000000000000000000000000000000f1'
@@ -34,23 +34,23 @@ describe.skipIf(!dbUp)('KOL', () => {
   const call = (over: Partial<Parameters<typeof addCall>[2]> = {}, read = reader(10_000_000_000n, T0)) =>
     addCall(db, read, { handle: 'someone', asset, direction: 'up', horizonDays: 7, sourceUrl: LINK, text: 'NVDA up', ...over }, T0)
 
-  it('handle dinormalkan; handle tidak valid ditolak', async () => {
+  it('handles are normalised; invalid handles are rejected', async () => {
     const [k] = await db.select().from(kolAccounts)
     expect(k!.handle).toBe('someone')
     await expect(addKol(db, 'bad handle!', 'x')).rejects.toThrow()
   })
 
-  it('addCall: mencatat harga awal dari oracle dan jatuh tempo; menolak KOL tak dikenal, link bukan X, harga basi', async () => {
+  it('addCall: records the oracle start price and maturity; rejects unknown KOLs, non-X links, stale prices', async () => {
     const c = await call()
     expect(c).toMatchObject({ startPrice: '10000000000', priceDecimals: 8, direction: 1 })
     expect(c.maturesAt.toISOString()).toBe('2026-12-08T00:00:00.000Z')
-    await expect(call({ handle: 'tidakada' })).rejects.toThrow(/belum terdaftar/)
-    await expect(call({ sourceUrl: 'https://evil.test/x' })).rejects.toThrow(/link post X/)
-    await expect(call({}, reader(10_000_000_000n, new Date(T0.getTime() - 4 * 86_400_000)))).rejects.toThrow(/tidak segar/)
+    await expect(call({ handle: 'nobody' })).rejects.toThrow(/not registered/)
+    await expect(call({ sourceUrl: 'https://evil.test/x' })).rejects.toThrow(/X post link/)
+    await expect(call({}, reader(10_000_000_000n, new Date(T0.getTime() - 4 * 86_400_000)))).rejects.toThrow(/not fresh/)
   })
 
-  it('scoreDueKolCalls: aturan ledger setelah jatuh tempo; belum jatuh tempo atau round basi dilewati', async () => {
-    await call() // up, awal 100
+  it('scoreDueKolCalls: ledger rules after maturity; not yet due or stale rounds are skipped', async () => {
+    await call() // up, start 100
     const after = new Date('2026-12-08T06:00:00.000Z')
     const early = new Date('2026-12-07T12:00:00Z')
     expect(await scoreDueKolCalls(db, reader(10_500_000_000n, new Date('2026-12-07T00:00:00Z')), [asset], early)).toEqual({ scored: 0, skipped: 0 })
@@ -61,7 +61,7 @@ describe.skipIf(!dbUp)('KOL', () => {
     expect(await scoreDueKolCalls(db, reader(1n, after), [asset], after)).toEqual({ scored: 0, skipped: 0 })
   })
 
-  it('call turun yang benar menang dengan return mentah negatif', async () => {
+  it('a correct down call wins with a negative raw return', async () => {
     await call({ direction: 'down' })
     await scoreDueKolCalls(db, reader(9_000_000_000n, new Date('2026-12-08T01:00:00Z')), [asset], new Date('2026-12-08T02:00:00Z'))
     const [c] = await db.select().from(kolCalls)

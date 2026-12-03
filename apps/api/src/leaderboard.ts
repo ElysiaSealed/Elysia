@@ -14,7 +14,7 @@ export interface BoardStats {
   avgReturnBps: number | null
 }
 
-/** Statistik per KOL yang opted_in. Return dihitung searah klaim (call turun yang benar bernilai positif). */
+/** Statistics per opted_in KOL. Return counts in the direction of the call (a correct down call is positive). */
 export async function kolStats(db: Db): Promise<BoardStats[]> {
   const rows = await db
     .select({ k: kolAccounts, c: kolCalls })
@@ -42,7 +42,7 @@ export async function kolStats(db: Db): Promise<BoardStats[]> {
   })
 }
 
-/** Peringkat: win rate turun, lalu jumlah call ternilai, lalu handle. Di bawah minScored: rank null dan di akhir. */
+/** Ranking: win rate descending, then number of scored calls, then handle. Below minScored: rank is null and placed last. */
 export function rankEntries(stats: BoardStats[], minScored: number): LeaderboardResponse['entries'] {
   const withRate = stats.map((s) => ({ ...s, winRate: s.scored > 0 ? s.wins / s.scored : null }))
   const ranked = withRate

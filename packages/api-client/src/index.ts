@@ -62,7 +62,7 @@ import {
 
 export * from './schemas'
 
-/** Fixture dengan bentuk identik response asli; dipakai test dan `NEXT_PUBLIC_USE_FIXTURES=true`. */
+/** Fixtures shaped exactly like real responses; used by tests and `NEXT_PUBLIC_USE_FIXTURES=true`. */
 export const fixtures = {
   proof: proofFixture,
   proofPopulated: proofPopulatedFixture,
@@ -85,14 +85,14 @@ export const fixtures = {
   signalsWhales: signalsWhalesFixture,
 } as const
 
-/** Satu event SSE mentah (`event:`, `id:`, `data:`). Baris komentar (`:`) diabaikan. */
+/** One raw SSE event (`event:`, `id:`, `data:`). Comment lines (`:`) are ignored. */
 export interface SseMessage {
   event: string
   id: string | null
   data: string
 }
 
-/** Memecah teks SSE bertahap. Panggil `push` dengan potongan teks; kembalian = event yang sudah lengkap. */
+/** Parses SSE text incrementally. Call `push` with a chunk of text; it returns the events that are now complete. */
 export function createSseParser() {
   let buf = ''
   return {
@@ -123,22 +123,22 @@ export function createSseParser() {
 }
 
 export interface ApiClientOptions {
-  /** Basis URL API (mis. NEXT_PUBLIC_API_URL). Diabaikan jika useFixtures. */
+  /** API base URL (e.g. NEXT_PUBLIC_API_URL). Ignored when useFixtures. */
   baseUrl?: string
   useFixtures?: boolean
-  /** Varian fixture /proof: 'empty' (default, sebelum panggilan pertama dinilai) atau 'populated'. */
+  /** /proof fixture variant: 'empty' (default, before the first call is scored) or 'populated'. */
   proofFixture?: 'empty' | 'populated'
   fetchImpl?: typeof fetch
-  /** Kunci Signals API (header x-api-key). Hanya dikirim ke /signals. */
+  /** Signals API key (x-api-key header). Only sent to /signals. */
   apiKey?: string
 }
 
-/** Dapat dipakai di browser maupun server. Setiap response divalidasi zod (input eksternal). */
+/** Usable in the browser and on the server. Every response is validated with zod (external input). */
 export function createApiClient(opts: ApiClientOptions = {}) {
   const f = opts.fetchImpl ?? fetch
   async function get<T>(path: string, schema: z.ZodType<T>, fixture: unknown): Promise<T> {
     if (opts.useFixtures) return schema.parse(fixture)
-    if (!opts.baseUrl) throw new Error('baseUrl API belum di-set')
+    if (!opts.baseUrl) throw new Error('API baseUrl is not set')
     const headers: Record<string, string> = { accept: 'application/json' }
     if (opts.apiKey && path.startsWith('/signals')) headers['x-api-key'] = opts.apiKey
     const res = await f(`${opts.baseUrl.replace(/\/$/, '')}${path}`, { headers })
@@ -146,7 +146,7 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     return schema.parse(await res.json())
   }
   const base = () => {
-    if (!opts.baseUrl) throw new Error('baseUrl API belum di-set')
+    if (!opts.baseUrl) throw new Error('API baseUrl is not set')
     return opts.baseUrl.replace(/\/$/, '')
   }
   async function send<T>(method: 'GET' | 'POST', path: string, schema: z.ZodType<T> | null, o: { body?: unknown; token?: string } = {}): Promise<T> {
@@ -159,14 +159,14 @@ export function createApiClient(opts: ApiClientOptions = {}) {
   }
 
   /**
-   * POST /ask: berbayar. Dengan `req.txHash`: tx pembayaran USDG harus sudah terkonfirmasi.
-   * Tanpa txHash: kredit gratis holder, butuh `token` sesi login.
+   * POST /ask: paid. With `req.txHash`: the USDG payment tx must already be confirmed.
+   * Without txHash: free holder credit, needs a login session `token`.
    */
   async function ask(req: AskRequest, token?: string): Promise<AskResponse> {
     if (opts.useFixtures) return askResponseSchema.parse(askFixture)
     return send('POST', '/ask', askResponseSchema, { body: req, ...(token ? { token } : {}) })
   }
-  /** Login wallet (SIWE): getNonce -> tanda tangan di wallet -> verify -> sesi bearer. */
+  /** Wallet login (SIWE): getNonce -> wallet signature -> verify -> bearer session. */
   async function getNonce(): Promise<NonceResponse> {
     if (opts.useFixtures) return nonceResponseSchema.parse(nonceFixture)
     return send('GET', '/auth/nonce', nonceResponseSchema)
@@ -183,7 +183,7 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     if (opts.useFixtures) return
     await send('POST', '/auth/logout', null, { token, body: {} })
   }
-  /** Rencana Elysia Pro (harga, penerima, chain) untuk membangun transfer USDG. */
+  /** Elysia Pro plan (price, recipient, chain) to build the USDG transfer. */
   async function getAskPlan(): Promise<AskPlanResponse> {
     if (opts.useFixtures) return askPlanResponseSchema.parse(askPlanFixture)
     return send('GET', '/ask/plan', askPlanResponseSchema)
@@ -193,12 +193,12 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     if (opts.useFixtures) return proPlanResponseSchema.parse(proPlanFixture)
     return send('GET', '/pro/plan', proPlanResponseSchema)
   }
-  /** Daftarkan pembayaran USDG yang sudah terkonfirmasi; butuh sesi login. Memperpanjang masa aktif. */
+  /** Register a confirmed USDG payment; needs a login session. Extends the active period. */
   async function proSubscribe(req: ProSubscribeRequest, token: string): Promise<ProSubscribeResponse> {
     if (opts.useFixtures) return proSubscribeResponseSchema.parse(proSubscribeFixture)
     return send('POST', '/pro/subscribe', proSubscribeResponseSchema, { body: req, token })
   }
-  /** Kode tautan Telegram untuk pelanggan aktif. */
+  /** Telegram link code for an active subscriber. */
   async function linkTelegram(token: string): Promise<TelegramLinkResponse> {
     if (opts.useFixtures) return telegramLinkResponseSchema.parse(telegramLinkFixture)
     return send('POST', '/pro/telegram/link', telegramLinkResponseSchema, { token, body: {} })
@@ -208,8 +208,8 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     await send('POST', '/pro/telegram/unlink', null, { token, body: {} })
   }
   /**
-   * Alert Pro real-time (SSE lewat fetch, supaya header Authorization bisa dikirim; EventSource tidak bisa).
-   * Selesai bila stream ditutup atau `signal` dibatalkan. `lastEventId` melanjutkan dari alert terakhir yang diterima.
+   * Real-time Pro alerts (SSE over fetch so the Authorization header can be sent; EventSource cannot).
+   * Resolves when the stream closes or `signal` is aborted. `lastEventId` resumes from the last alert received.
    */
   async function streamAlerts(o: { token: string; onAlert: (a: AlertEvent) => void; signal?: AbortSignal; lastEventId?: number }): Promise<void> {
     if (opts.useFixtures) {

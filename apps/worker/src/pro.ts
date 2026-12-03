@@ -4,7 +4,7 @@ import { PUBLIC_POST_DELAY_MS, type Db } from './queue'
 import { TelegramError, type ChatSender, type TelegramApi, type TelegramUpdate } from './telegram'
 
 const BATCH = 20
-const OFFSET_KEY = 'telegram_offset' // kursor update Telegram, disimpan di indexer_state (lastBlock = offset berikutnya)
+const OFFSET_KEY = 'telegram_offset' // Telegram update cursor, stored in indexer_state (lastBlock = next offset)
 
 const hhmm = (d: Date) => `${d.toISOString().slice(11, 16)} UTC`
 export const alertText = (content: string, publicAt: Date | null) => (publicAt ? `${content}\n\nPublic on X around ${hhmm(publicAt)}.` : content)
@@ -17,9 +17,9 @@ export interface DispatchResult {
 }
 
 /**
- * Fan-out alert Pro ke chat Telegram pelanggan aktif. Setiap alert diklaim sekali (at-most-once: lebih baik melewatkan
- * satu alert daripada mengirim ganda). Alert yang jadwal publiknya sudah lewat tidak dikirim: nilai Pro adalah lebih awal.
- * Chat yang memblokir bot (403) dilepas dari tautan; kegagalan lain tidak menghentikan pengiriman ke yang lain.
+ * Pro alert fan-out to the Telegram chats of active subscribers. Each alert is claimed once (at-most-once: better to miss one
+ * alert than to send it twice). Alerts whose public time has passed are not sent: the value of Pro is being earlier.
+ * Chats that blocked the bot (403) are unlinked; other failures do not stop delivery to the rest.
  */
 export async function dispatchProAlerts(db: Db, sender: ChatSender, now: Date = new Date()): Promise<DispatchResult> {
   const res: DispatchResult = { alerts: 0, sent: 0, failed: 0, skippedPublic: 0 }
@@ -33,7 +33,7 @@ export async function dispatchProAlerts(db: Db, sender: ChatSender, now: Date = 
       .set({ telegramDispatchedAt: now })
       .where(and(eq(proAlerts.id, alert.id), isNull(proAlerts.telegramDispatchedAt)))
       .returning({ id: proAlerts.id })
-    if (claimed.length === 0) continue // worker lain sudah mengambilnya
+    if (claimed.length === 0) continue // another worker already took it
     res.alerts++
     if (alert.publicAt && alert.publicAt.getTime() <= now.getTime()) {
       res.skippedPublic++
@@ -52,7 +52,7 @@ export async function dispatchProAlerts(db: Db, sender: ChatSender, now: Date = 
       } catch (e) {
         res.failed++
         if (e instanceof TelegramError && e.status === 403) await db.delete(telegramLinks).where(eq(telegramLinks.address, r.address))
-        console.error(`pro: alert ${alert.id} gagal ke satu chat:`, e instanceof Error ? e.message : String(e))
+        console.error(`pro: alert ${alert.id} failed for one chat:`, e instanceof Error ? e.message : String(e))
       }
     }
   }
@@ -62,7 +62,7 @@ export async function dispatchProAlerts(db: Db, sender: ChatSender, now: Date = 
 const HELP =
   'Elysia Pro alerts. To connect this chat, open the Pro page on the Elysia site, connect your wallet, and press "Connect Telegram". Send /stop to disconnect.'
 
-/** Menangani satu update bot. Hanya chat pribadi; `/start <kode>` menautkan, `/stop` memutus, lainnya dibalas bantuan. */
+/** Handles one bot update. Private chats only; `/start <code>` links, `/stop` unlinks, anything else gets help. */
 export async function handleTelegramUpdate(db: Db, sender: ChatSender, update: TelegramUpdate, now: Date = new Date()): Promise<void> {
   const msg = update.message
   if (!msg || msg.chat.type !== 'private') return
@@ -81,7 +81,7 @@ export async function handleTelegramUpdate(db: Db, sender: ChatSender, update: T
     return
   }
 
-  // Kode sekali pakai: dihapus atomik, jadi dua chat tidak bisa memakai kode yang sama.
+  // Single-use code: deleted atomically, so two chats cannot use the same code.
   const [row] = await db
     .delete(telegramLinkCodes)
     .where(and(eq(telegramLinkCodes.code, code), gt(telegramLinkCodes.expiresAt, now)))
@@ -96,7 +96,7 @@ export async function handleTelegramUpdate(db: Db, sender: ChatSender, update: T
     return
   }
   await db.transaction(async (tx) => {
-    await tx.delete(telegramLinks).where(eq(telegramLinks.chatId, chatId)) // satu chat, satu alamat
+    await tx.delete(telegramLinks).where(eq(telegramLinks.chatId, chatId)) // one chat, one address
     await tx
       .insert(telegramLinks)
       .values({ address: row.address, chatId })
@@ -105,7 +105,7 @@ export async function handleTelegramUpdate(db: Db, sender: ChatSender, update: T
   await sender.sendMessage(chatId, 'Connected. You will get Elysia Pro alerts here, ahead of the public post on X. Send /stop to disconnect.')
 }
 
-/** Satu putaran long polling. Kursor disimpan setelah update diproses; update yang gagal dilewati (tidak memblokir antrean). */
+/** One long polling round. The cursor is saved after an update is processed; a failing update is skipped (does not block the queue). */
 export async function pollTelegram(db: Db, api: Pick<TelegramApi, 'getUpdates'> & ChatSender, timeoutSec: number, now: () => Date = () => new Date()): Promise<number> {
   const [state] = await db.select().from(indexerState).where(eq(indexerState.name, OFFSET_KEY))
   const offset = state ? Number(state.lastBlock) : 0
@@ -115,7 +115,7 @@ export async function pollTelegram(db: Db, api: Pick<TelegramApi, 'getUpdates'> 
     try {
       await handleTelegramUpdate(db, api, u, now())
     } catch (e) {
-      console.error('pro: update Telegram gagal diproses:', e instanceof Error ? e.message : String(e))
+      console.error('pro: failed to process a Telegram update:', e instanceof Error ? e.message : String(e))
     }
     next = Math.max(next, u.update_id + 1)
   }

@@ -10,7 +10,7 @@ if (configured) try {
   await client`select 1`
   dbUp = true
 } catch {
-  console.warn('Postgres test tidak tersedia: test telegram dilewati')
+  console.warn('Test Postgres unavailable: telegram tests skipped')
 }
 
 describe.skipIf(!dbUp)('alert Pro (Telegram dry)', () => {
@@ -26,15 +26,15 @@ describe.skipIf(!dbUp)('alert Pro (Telegram dry)', () => {
   const summary = (text: string) =>
     ({ kind: 'daily_summary', mode: 'dry', input: { type: 'daily_summary', text, dataComplete: true } }) as const
 
-  it('menyetujui lalu mengirim alert dengan isi post', async () => {
-    const r = await enqueuePost(db, summary('Selisih DEX vs oracle NVDA 0.4%.'))
+  it('approving then sends an alert with the post content', async () => {
+    const r = await enqueuePost(db, summary('DEX vs oracle gap NVDA 0.4%.'))
     const tg = new DryTelegram()
     await approveAndAlert(db, tg, r.id)
-    expect(tg.sent).toEqual(['Selisih DEX vs oracle NVDA 0.4%.'])
+    expect(tg.sent).toEqual(['DEX vs oracle gap NVDA 0.4%.'])
     expect((await getPost(db, r.id))?.status).toBe('approved')
   })
 
-  it('post yang diblokir tidak pernah dialert', async () => {
+  it('a blocked post is never alerted', async () => {
     const r = await enqueuePost(db, summary('Sekarang waktunya beli NVDA'))
     const tg = new DryTelegram()
     await expect(approveAndAlert(db, tg, r.id)).rejects.toThrow()
@@ -43,7 +43,7 @@ describe.skipIf(!dbUp)('alert Pro (Telegram dry)', () => {
 })
 
 describe('TelegramBot', () => {
-  it('memanggil Bot API dan tidak membocorkan token di pesan error', async () => {
+  it('calls the Bot API and does not leak the token in error messages', async () => {
     const calls: string[] = []
     const ok = new TelegramBot('SECRET-TOKEN', '42', (async (u: string) => {
       calls.push(u)
@@ -58,15 +58,15 @@ describe('TelegramBot', () => {
   })
 })
 
-describe('kanal cadangan publik', () => {
-  it('mode dry hanya log (tidak mengirim ke kanal publik); live mengirim; tanpa notifier tidak ada; gagal tidak melempar', async () => {
+describe('public backup channel', () => {
+  it('dry mode only logs (nothing sent to the public channel); live sends; no notifier means none; a failure does not throw', async () => {
     const tg = new DryTelegram()
-    expect(await mirrorToBackup({ mode: 'dry', notifier: tg }, 'isi')).toBe('dry')
-    expect(tg.sent).toEqual([]) // dry tidak menyentuh notifier sama sekali
-    expect(await mirrorToBackup({ mode: 'live', notifier: tg }, 'isi')).toBe('sent')
-    expect(tg.sent).toEqual(['isi'])
-    expect(await mirrorToBackup({ mode: 'live' }, 'isi')).toBe('none')
+    expect(await mirrorToBackup({ mode: 'dry', notifier: tg }, 'body')).toBe('dry')
+    expect(tg.sent).toEqual([]) // dry never touches the notifier
+    expect(await mirrorToBackup({ mode: 'live', notifier: tg }, 'body')).toBe('sent')
+    expect(tg.sent).toEqual(['body'])
+    expect(await mirrorToBackup({ mode: 'live' }, 'body')).toBe('none')
     const boom = { send: async () => { throw new Error('Telegram HTTP 500') } }
-    expect(await mirrorToBackup({ mode: 'live', notifier: boom }, 'isi')).toBe('failed')
+    expect(await mirrorToBackup({ mode: 'live', notifier: boom }, 'body')).toBe('failed')
   })
 })

@@ -32,7 +32,7 @@ describe('recordMarketSnapshots', () => {
     await db.delete(priceSnapshots)
   })
 
-  it('mencatat oracle dan DEX dengan waktu yang sama', async () => {
+  it('records oracle and DEX with the same timestamp', async () => {
     const dex = async () => ({ priceE8: 20_450_000_000n, poolId: '0x00' as `0x${string}`, depthUsdg: '9999', poolsChecked: 1 })
     const r = await recordMarketSnapshots(deps({ history: history({ [NVDA.feed]: { answer: 20_528_000_142n } }), dex }), NOW)
     expect(r).toEqual({ oracle: 1, dex: 1 })
@@ -45,7 +45,7 @@ describe('recordMarketSnapshots', () => {
     expect(all[0]!.at.getTime()).toBe(all[1]!.at.getTime())
   })
 
-  it('selisih tidak wajar (> 20%), DEX null, atau DEX gagal: hanya oracle', async () => {
+  it('implausible gap (> 20%), DEX null or DEX failure: oracle only', async () => {
     const h = history({ [NVDA.feed]: { answer: 20_000_000_000n } })
     const quote = (p: bigint) => async () => ({ priceE8: p, poolId: '0x00' as `0x${string}`, depthUsdg: '1', poolsChecked: 1 })
     await recordMarketSnapshots(deps({ history: h, dex: quote(10_000_000_000n) }), NOW)
@@ -54,7 +54,7 @@ describe('recordMarketSnapshots', () => {
     expect((await rows()).map((x) => x.source)).toEqual(['oracle', 'oracle', 'oracle'])
   })
 
-  it('feed gagal atau basi dilewati; aset lain tetap tercatat', async () => {
+  it('a failed or stale feed is skipped; other assets are still recorded', async () => {
     const stale = nowSec - BigInt(5 * 24 * 3600)
     const r = await recordMarketSnapshots(
       deps({ assets: [NVDA, ETH], history: history({ [NVDA.feed]: { answer: 20_000_000_000n, updatedAt: stale }, [ETH.feed]: { answer: 226_000_000_000n } }) }),
@@ -65,7 +65,7 @@ describe('recordMarketSnapshots', () => {
     expect((await recordMarketSnapshots(deps({ assets: [ETH], history: history({ [ETH.feed]: 'fail' }) }), NOW)).oracle).toBe(0)
   })
 
-  it('snapshot lebih tua dari retensi dihapus', async () => {
+  it('snapshots older than the retention are deleted', async () => {
     const old = new Date(NOW.getTime() - 9 * 24 * 3600_000)
     await db.insert(priceSnapshots).values({ asset: 'NVDA', source: 'oracle', price: '1', decimals: 8, at: old })
     await recordMarketSnapshots(deps({ history: history({ [NVDA.feed]: { answer: 20_000_000_000n } }) }), NOW)
