@@ -1,0 +1,7 @@
+# Reviewed 2026-12-03: all are public contract addresses or an empty env variable name, not secrets.
+f79e04bb3424890a04a0b816ea19eb62f65d2c09:packages/riskguard/src/rules.ts:generic-api-key:241
+f79e04bb3424890a04a0b816ea19eb62f65d2c09:packages/shared/src/chains.ts:generic-api-key:2
+d056c7bf31f7f5b218c00a6c3205ec8997bce169:apps/api/test/ask-external.test.ts:generic-api-key:6
+d807e0b4c100c251603472041d505a969b21d54b:.env.example:generic-api-key:140
+d807e0b4c100c251603472041d505a969b21d54b:docs/api/fixtures/signals-whales.json:generic-api-key:5
+d807e0b4c100c251603472041d505a969b21d54b:packages/shared/src/chains.ts:generic-api-key:2

@@ -1,5 +1,7 @@
 # ELYSIA
 
+[![CI](https://github.com/ElysiaSealed/Elysia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElysiaSealed/Elysia/actions/workflows/ci.yml)
+
 **An AI analyst on Robinhood Chain.** ELYSIA reads Pons V2 launches and Stock Tokens, commits every prediction on-chain before it is published, and gives anyone the proof to verify it.
 
 X: [@SealedByElysia](https://x.com/SealedByElysia)
