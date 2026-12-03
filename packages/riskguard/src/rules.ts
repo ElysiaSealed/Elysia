@@ -10,9 +10,9 @@ import {
 } from './normalize'
 import { REASON, type ContentType, type ReasonCode } from './types'
 
-// ------------------------------------------------------------ ajakan beli/jual
+// ------------------------------------------------------- buy/sell solicitation
 
-// Sengaja ketat: laporan data memakai kata lain ("akumulasi", "distribusi", "transfer masuk/keluar").
+// Deliberately strict: data reports use other words ("akumulasi", "distribusi", "transfer masuk/keluar").
 const ADVICE_WORDS = [
   'buy', 'buys', 'buying', 'bought', 'sell', 'sells', 'selling', 'sold', 'purchase', 'purchased', 'purchasing',
   'beli', 'membeli', 'dibeli', 'belikan', 'belilah', 'beliin', 'jual', 'menjual', 'dijual', 'jualan', 'jualin', 'jualah',
@@ -20,9 +20,9 @@ const ADVICE_WORDS = [
 ].map(collapseRepeats)
 const ADVICE_WORD_RE = new RegExp(`^(?:${ADVICE_WORDS.join('|')})$`)
 
-// Gabungan/kata berimbuhan: "buynow", "#BuyNVDA", "jualsemua", "belinya", "ngejual", "terjual".
+// Compounds and affixed words: "buynow", "#BuyNVDA", "jualsemua", "belinya", "ngejual", "terjual".
 const STEM_PREFIX_RE = /^(?:(?:me|mem|men|di|ng|nge|ter|ber|pem|pen)?(?:beli|jual|borong|serok)|buy|sell|purchase)/
-// Kata wajar yang diawali batang di atas.
+// Ordinary words that start with one of the stems above.
 const STEM_EXEMPT_RE = /^(?:belia|believ|belief|belitung|belize|belittl|seller|sellers|buyer|buyers|buyback|buybacks)/
 
 function hasAdviceStem(token: string): boolean {
@@ -66,7 +66,7 @@ const PHRASE_SOURCES = [
 ]
 const PHRASES = PHRASE_SOURCES.map((p) => new RegExp(`\\b${collapsePattern(p)}\\b`))
 
-// Rekomendasi tersirat: konten sponsor tidak boleh memberi rating/pilihan.
+// Implied recommendation: sponsored content must not rate or pick.
 const SPONSOR_REC_RE = new RegExp(
   `\\b${collapsePattern('(?:top pick|strong buy|outperform|price target|recommend(?:ed|ation)?|rekomendasi|pilihan utama|undervalued|upside)')}\\b`,
 )
@@ -77,7 +77,7 @@ function hasAdvice(base: string, sponsored: boolean): boolean {
 
     for (const t of tokens) if (hasAdviceStem(t)) return true
 
-    // Kata utuh, termasuk yang dipecah: "be li", "b u y", "s e l l".
+    // Whole words, including split ones: "be li", "b u y", "s e l l".
     for (let i = 0; i < tokens.length; i++) {
       for (let size = 1; size <= 4 && i + size <= tokens.length; size++) {
         const window = tokens.slice(i, i + size)
@@ -88,7 +88,7 @@ function hasAdvice(base: string, sponsored: boolean): boolean {
       }
     }
 
-    // Frasa: pemisah apa pun dianggap spasi; run token pendek digabung ("pa sti naik").
+    // Phrases: any separator counts as a space; runs of short tokens are joined ("pa sti naik").
     const letters = letterTokens(variant)
     for (const view of [letters, mergeShortRuns(letters)]) {
       const sentence = view.map(collapseRepeats).join(' ')
@@ -99,7 +99,7 @@ function hasAdvice(base: string, sponsored: boolean): boolean {
   return /100\s?%\s?(profit|win|cuan|gain|untung)/.test(base)
 }
 
-// ------------------------------------------------------------------ target harga
+// ---------------------------------------------------------------- price targets
 
 const CUR = String.raw`(?:\$|rp\.?|usd|us\$|idr)`
 const NUM = String.raw`\d[\d.,]*`
@@ -114,12 +114,12 @@ const TARGET_RES = [
   new RegExp(String.raw`\b${TARGET_WORD}\b${GAP}{0,40}?${AMT}`),
   /\b(?:price\s*target|take\s*profits?|stop\s*loss|cut\s*loss|target\s*harga)\b/,
   new RegExp(String.raw`\bfair\s*value\b${GAP}{0,15}?${AMT}`),
-  // Isyarat masa depan di dekat nominal harga.
+  // Future-tense cue near a price figure.
   new RegExp(
     String.raw`\b(?:will|akan|bakal|would|could|should|might|going\s+to|gonna|set\s+to|poised\s+to|heading\s+(?:to|for)|menuju|towards?|expected\s+to|diprediksi|diperkirakan|projected|forecast)\b${GAP}{0,30}?${AMT}`,
   ),
 ]
-// "to $150" / "ke Rp 5000" tanpa kata kerja laporan di depannya dianggap target.
+// "to $150" / "ke Rp 5000" without a reporting verb before it counts as a target.
 const BARE_TO_RE = new RegExp(String.raw`\b(?:to|ke)\s+${AMT}`, 'g')
 const REPORT_VERB_RE =
   /\b(?:moved?|moves|rose|rises?|fell|falls?|dropped|climbed|slipped|jumped|surged|rallied|dipped|slid|settled|closed|traded|trading|stood|ticked|bergerak|naik|turun|menjadi|berubah|berakhir|ditutup|from|dari|up|down)\s*(?:\w+\s+)?$/
@@ -154,17 +154,17 @@ function hasUrl(base: string): boolean {
   if (/\b[a-z][a-z0-9+.-]{1,15}:\/\//.test(deobf) || /\bwww\./.test(deobf)) return true
   if (/\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(deobf)) return true
   if (DOMAIN_RE.test(deobf)) return true
-  // Skema/www yang dipecah spasi: "h t t p s : / / ..."
+  // Scheme or www split by spaces: "h t t p s : / / ..."
   return /(?:https?|hxxps?|ftp|ipfs|tg):\/\/|www\./.test(base.replace(/\s+/g, ''))
 }
 
 // -------------------------------------------------------- official Robinhood/Pons claims
 
-// Elysia must not claim affiliation with, or official status at, Robinhood or Pons.
-// The disclaimer "Not affiliated with Robinhood" is stripped first so it is never blocked; any other claim
+// Elysia must not claim affiliation with, or official status at, any of these organisations.
+// The disclaimer "Not affiliated with ..." is stripped first so it is never blocked; any other claim
 // in the same text is still checked. Text and patterns are both repeat-collapsed ("affiliated" -> "afiliated"),
 // like PHRASES. shortcut: English only, whole-name match (no fuzzy); add variants when red-team finds a gap.
-const ORG = '(?:robinhood|pons)'
+const ORG = '(?:robinhood|pons|kinetiq|elysium|hyper ?liquid)'
 // Words that may sit between a claim word and the org name ("our", "with the", ...).
 const FILL = '(?:the|our|a|an|is|are|was|has|have|been|now|proud|proudly|of|with|by|to|for|at|from|us|we|i|m|re)'
 const CLAIM_BEFORE = '(?:official(?:ly)?|partner(?:s|ed|ing|ship)?|affiliated?|associated|endorse[ds]?|endorsing|sponsor(?:s|ed|ing)?|backed|backs|backing|approved|authori[sz]ed|licen[sc]ed|certified|recogni[sz]ed|collaborat(?:e|es|ed|ing|ion))'
@@ -172,7 +172,7 @@ const CLAIM_AFTER = '(?:official(?:ly)?|partner(?:s|ed|ing|ship)?|affiliated?|en
 // The negation must not itself be negated ("not not affiliated with X" is a claim).
 const OFFICIAL_NEGATION_RE = new RegExp(
   collapsePattern(
-    `(?<!\\bnot )\\bnot (?:officially )?(?:affiliated|associated|partnered|endorsed|connected) (?:with|by|to) ${ORG}(?: (?:or|and|nor) ${ORG})?`,
+    `(?<!\\bnot )\\bnot (?:officially )?(?:affiliated|associated|partnered|endorsed|connected) (?:with|by|to) ${ORG}(?:(?: ${ORG})* (?:or|and|nor) ${ORG})?`,
   ),
   'g',
 )
@@ -236,11 +236,20 @@ const ELYS_TOKEN_RES = [
   new RegExp(String.raw`\b${TOKEN_WORDS}\W{0,3}elys\b`),
   new RegExp(String.raw`\belys\W{0,3}${TOKEN_WORDS}\b`),
 ]
-const ELYS_TICKER_RE = /\$\s?e\W?l\W?y\W?s(?![a-z])/
+const ELYS_TICKER_RE = /\$\s?e\W?l\W?y\W?s(?:\W?i\W?a)?(?![a-z])/
+// "Elysia" is also the project name, so the bare word passes. Only token context counts.
+const ELYSIA_TOKEN_CA = '0x1c922dc90df73ffb470937cdca159b75632d9298'
+const ELYSIA_TOKEN_RES = [
+  /\belysia(?:[\s-]+agent)?[\s-]+(?:tokens?|coins?|ticker|holders?|supply|mcap|market\s*cap|fdv|presale|airdrop|staking)\b/,
+  /\b(?:token|coin|ticker)[\s-]+elysia\b/,
+  /\belysia\s*\/\s*(?:w?hype|usdc)\b|\b(?:w?hype|usdc)\s*\/\s*elysia\b/,
+  /\belysia(?:\s+is)?\s+(?:pump\w*|moon\w*|trading\s+at|(?:up|down)\s+\d+)/,
+  /\belysia(?:\s+s)?\s+price\b(?!\s+(?:call|prediction|forecast))|\bprice\s+of\s+elysia\b/,
+]
 
 const PRICE_WORDS = String.raw`(?:harga|price|prices|mcap|market\s*cap|fdv|naik|turun|pump|pumped|dump|moon|ath|valuasi|valuation|undervalued|overvalued|melonjak|meroket|anjlok|ambles|rally|rallied|rallies|surge|surged|surges|soar|soared|plunge|plunged|crash|crashed|bullish|bearish|trading\s+at|(?:up|down)\s+\d+|\d\s?x)`
 const ELYS_PRICE_WIDE_RE = new RegExp(String.raw`\b${PRICE_WORDS}\b`)
-// Tanpa "$": kata harga berdampingan dengan Elysia (maks. satu kata di antara).
+// Without "$": a price word next to the ticker (at most one word between).
 const ELYS_PRICE_NEAR_RES = [
   new RegExp(String.raw`\b${PRICE_WORDS}\W+(?:\w+\W+)?elys\b`),
   new RegExp(String.raw`\belys\W+(?:\w+\W+)?${PRICE_WORDS}\b`),
@@ -248,11 +257,16 @@ const ELYS_PRICE_NEAR_RES = [
 
 export function mentionsElysToken(base: string): boolean {
   const v = digitLeet(base)
-  return ELYS_TICKER_RE.test(collapseRepeats(v)) || ELYS_TOKEN_RES.some((re) => re.test(v))
+  return (
+    base.includes(ELYSIA_TOKEN_CA) ||
+    ELYS_TICKER_RE.test(collapseRepeats(v)) ||
+    ELYS_TOKEN_RES.some((re) => re.test(v)) ||
+    ELYSIA_TOKEN_RES.some((re) => re.test(base) || re.test(v)) // base keeps digits ("up 40")
+  )
 }
 
 function mentionsElysPrice(base: string): boolean {
-  // Angka tidak di-leet di sini ("40%" bukan "ao%"); leet hanya dipakai untuk mengenali nama Elysia.
+  // Digits are not leet-decoded here ("40%" is not "ao%"); leet only helps recognise the token name.
   if (ELYS_PRICE_NEAR_RES.some((re) => re.test(base))) return true
   return mentionsElysToken(base) && ELYS_PRICE_WIDE_RE.test(base)
 }
@@ -262,10 +276,10 @@ function mentionsElysPrice(base: string): boolean {
 const DISCLAIMER_RE = /\b(bukan\s+(nasihat|saran)\s+(keuangan|investasi)|not\s+(a\s+)?financial\s+advice|nfa)\b/
 const DISCLAIMER_TYPES: ReadonlySet<ContentType> = new Set(['prediction', 'risk_report', 'mention_reply'])
 
-// -------------------------------------------------------------------- tidak tahu
+// ------------------------------------------------------------------ do not know
 
-// Hanya bentuk negatif, tanpa angka dan tanpa kata sambung kontras: klaim yang diselipkan setelah
-// "tidak tahu" tidak boleh lolos lewat jalur ini.
+// Negative forms only, with no numbers and no contrast words: a claim slipped in after
+// "i do not know" must not pass through this path.
 const UNKNOWN_REPLY_RE =
   /^\s*(maaf[,.! ]*)?(elysia\s+)?(saya\s+)?(tidak\s+tahu|belum\s+(punya|memiliki)\s+data|data\s+(belum|tidak)\s+(lengkap|tersedia)|i\s+(do\s*n'?t|do\s+not)\s+know|not\s+enough\s+data|insufficient\s+data)/
 const CONTRAST_RE = /\b(tapi|tetapi|namun|melainkan|but|however|though|although|meskipun|walau(?:pun)?)\b/
@@ -274,13 +288,13 @@ export function isUnknownReply(base: string): boolean {
   return UNKNOWN_REPLY_RE.test(base) && !/\d/.test(base) && !CONTRAST_RE.test(base)
 }
 
-// ----------------------------------------------------------------------- alamat
+// -------------------------------------------------------------------- addresses
 
 type AddressFinding = { kind: 'address'; address: string } | { kind: 'untracked' }
 
 /**
- * Alamat 0x di teks. Hash transaksi (64 hex) dibiarkan; alamat utuh dibandingkan dengan daftar tracked;
- * hex yang lebih panjang/pendek dari alamat, serta alamat yang dipecah spasi/tanda hubung, ditandai.
+ * 0x addresses in the text. Transaction hashes (64 hex) are ignored; full addresses are compared with the tracked
+ * list; hex longer or shorter than an address, and addresses split by spaces or dashes, are flagged.
  */
 function findAddresses(base: string): AddressFinding[] {
   const found: AddressFinding[] = []
@@ -297,9 +311,9 @@ function findAddresses(base: string): AddressFinding[] {
   return found
 }
 
-// --------------------------------------------------------------- angka terlacak
+// ------------------------------------------------------------- traced numbers
 
-/** "1.234,5" / "142,10" / "0.35" -> Number. Pemisah ribuan dibuang; koma desimal dinormalkan. */
+/** "1.234,5" / "142,10" / "0.35" -> Number. Thousands separators are dropped; a decimal comma is normalised. */
 function toNumber(raw: string): number {
   const t = raw.replace(/[.,]+$/, '')
   const thousands = /^\d{1,3}([.,]\d{3})+$/.test(t)
@@ -315,7 +329,7 @@ function hasUntracedNumber(base: string, facts: readonly string[]): boolean {
   return extractNumbers(base).some((n) => !allowed.has(n))
 }
 
-// ----------------------------------------------------------------------- umum
+// ---------------------------------------------------------------------- general
 
 export interface RuleContext {
   type: ContentType
@@ -326,7 +340,7 @@ export interface RuleContext {
   facts?: string[]
 }
 
-/** Mengembalikan kode alasan pemblokiran (kosong = lolos semua aturan). */
+/** Returns the blocking reason codes (empty = every rule passed). */
 export function runRules(ctx: RuleContext): ReasonCode[] {
   const base = baseNormalize(ctx.text)
   const reasons = new Set<ReasonCode>()
@@ -336,7 +350,7 @@ export function runRules(ctx: RuleContext): ReasonCode[] {
   if (hasUrl(base)) reasons.add(REASON.URL)
   if (hasOfficialClaim(base)) reasons.add(REASON.OFFICIAL_CLAIM)
 
-  // $ELYS: hanya di pengumuman teknis & burn; harga/ajakan tidak pernah.
+  // $ELYS / $ELYSIA: only in technical announcements and burn reports; never price or solicitation.
   if (mentionsElysToken(base) && ctx.type !== 'technical_announcement' && ctx.type !== 'burn_report') {
     reasons.add(REASON.ELYS_MENTION)
   }
@@ -346,7 +360,7 @@ export function runRules(ctx: RuleContext): ReasonCode[] {
     reasons.add(REASON.SPONSORED_LABEL)
   }
 
-  // Token: umur wajib diketahui dan >= batas; setiap alamat di teks harus berasal dari tool result.
+  // Tokens: age must be known and at or above the limit; every address in the text must come from a tool result.
   for (const t of ctx.tokens) {
     if (t.ageSeconds === null) reasons.add(REASON.TOKEN_AGE_UNKNOWN)
     else if (t.ageSeconds < ctx.minTokenAgeSeconds) reasons.add(REASON.TOKEN_TOO_NEW)

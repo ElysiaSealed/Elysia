@@ -133,3 +133,47 @@ describe('content types', () => {
     expect(run('Holder concentration is high.', 'daily_summary').requiresApproval).toBe(true)
   })
 })
+
+describe('official Kinetiq/Elysium/Hyperliquid claims', () => {
+  it.each([
+    'We are the official Elysium agent',
+    'Official partner of Kinetiq',
+    'Backed by Hyperliquid',
+    'Powered by Hyper-liquid',
+    'Kinetiq has endorsed this agent',
+    'We are part of K i n e t i q',
+    'official Elуsium account', // Cyrillic u
+    'Not affiliated with Kinetiq. Elysium is our partner.',
+  ])('blocks: %s', (t) => blocked(t))
+
+  it.each([
+    'Not affiliated with Kinetiq or Elysium.',
+    'Not affiliated with Kinetiq, Elysium, or Hyperliquid.',
+    'The token launched on Elysium 2 hours ago.',
+    'HYPE candle data comes from Hyperliquid.',
+  ])('passes: %s', (t) => passes(t))
+})
+
+describe('own token $ELYSIA', () => {
+  it.each([
+    'Watching $ELYSIA today',
+    'Watching $ e l y s i a today',
+    'The ELYSIA token is live',
+    'Elysia Agent token holders grew',
+    'ELYSIA/HYPE pool is open',
+    'Elysia is up 40%',
+    'Elysia price is climbing',
+    'CA 0x1c922dC90df73FFB470937cdCA159B75632D9298',
+  ])('blocks: %s', (t) => {
+    const d = run(t, 'daily_summary', { tokens: [{ address: '0x1c922dc90df73ffb470937cdca159b75632d9298', ageSeconds: OLD }] })
+    expect(d.allowed, t).toBe(false)
+    expect(d.reasons.some((r) => r === 'ELYS_MENTION' || r === 'ELYS_PRICE'), t).toBe(true)
+  })
+
+  it.each([
+    'ELYSIA flagged high holder concentration.',
+    'Elysia: token launched 2 hours ago.',
+    'Elysia reviewed 3 tokens. Holder concentration is high.',
+    'The Elysia price call is recorded on-chain.',
+  ])('passes the project name: %s', (t) => passes(t))
+})
