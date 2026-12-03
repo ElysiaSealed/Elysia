@@ -20,4 +20,13 @@ export function bpsText(bps: number | null): string {
 }
 
 /** The API rounds horizons to whole days; the daily call is 24 hours. */
+/** Decimal string of a token amount: thousands separators, at most 4 decimals (cut, never rounded up). */
+export function fmtTokens(formatted: string): string {
+  const [int = '0', frac = ''] = formatted.split('.')
+  const cut = frac.slice(0, 4).replace(/0+$/, '')
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  if (cut) return `${grouped}.${cut}`
+  return int === '0' && /[1-9]/.test(frac) ? '<0.0001' : grouped
+}
+
 export const horizonLabel = (days: number) => (days === 1 ? '24 hours' : `${days} days`)
