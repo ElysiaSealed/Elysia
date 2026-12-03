@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Sponsored research · ELYSIA', alter
 const RULES = [
   'Always labeled. Every sponsored post starts with the word "Sponsored" and says it is paid content.',
   'No buy recommendations, ratings, price targets or "top pick" language. A code filter blocks them before anything is posted.',
-  'Red flags stay in. Creator tax, holder concentration and other findings are reported as the data shows them. Sponsors cannot remove them.',
+  'Findings stay in. What the data shows is reported, and missing data is said to be missing. Sponsors cannot remove either.',
   'Only indexed data. Numbers come from the indexer; if ELYSIA has no data on a token, it says so instead of guessing.',
   'Tokens younger than one hour are never covered.',
   'A person reviews every sponsored post before it goes out.',
@@ -17,13 +17,14 @@ const RULES = [
 export const revalidate = 60
 
 export default async function SponsoredPage() {
-  const sponsored = findItem(await getPricing(), 'sponsored')
+  const pricing = await getPricing()
+  const sponsored = findItem(pricing, 'sponsored')
   return (
     <PageShell
       label={`Sponsored research · ${priceLabel(sponsored)} ${unitLabel(sponsored)}`}
       title="Sponsored research,"
       dim="clearly labeled."
-      intro="Each report is labeled Sponsored, carries no recommendation, and shows the same red flags ELYSIA would show for any other token. Paid in USDG, arranged by contact."
+      intro={`Each report is labeled Sponsored, carries no recommendation, and shows the same findings ELYSIA would show for any other token. Paid in ${pricing.currency}, arranged by contact.`}
     >
       <div className="card pg-card">
         <span className="label" style={{ marginBottom: 0 }}>

@@ -5,14 +5,14 @@ type Point = MarketResponse['assets'][number]['series'][number]
 export interface ChartGeometry {
   oracle: string
   area: string
-  /** Garis DEX; titik yang tidak punya harga DEX membuat garis putus (tidak diisi-tebak). Null bila tidak ada satu pun. */
+  /** DEX line; a point without a DEX price breaks the line (never guessed). Null when there is none at all. */
   dex: string | null
   last: { x: number; y: number }
 }
 
 /**
- * Geometri grafik dua garis (oracle dan DEX) pada skala vertikal yang sama. Nilai diubah ke Number hanya untuk
- * menggambar; angka yang ditampilkan tetap dari nilai mentah/terformat API. Kurang dari 2 titik = null.
+ * Geometry of the two-line chart (oracle and DEX) on one vertical scale. Values become Number only for drawing;
+ * shown figures still come from the raw or formatted API values. Fewer than 2 points = null.
  */
 export function chartGeometry(series: readonly Point[], decimals: number, w = 590, top = 12, bottom = 112): ChartGeometry | null {
   if (series.length < 2) return null

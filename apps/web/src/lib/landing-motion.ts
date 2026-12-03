@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Skrip gerak dari desain, dibungkus agar dipanggil dari efek client (lihat docs/DECISIONS.md).
+// Motion script from the design, wrapped so a client effect can call it.
 export function initMotion(NX_DATA) {
 
 (function(){
@@ -9,10 +9,9 @@ export function initMotion(NX_DATA) {
   const sm=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)};
   window.__NX={reduce,fine,clamp,sm,heroP:0,ctaP:0,mouse:{x:0,y:0}};
 
-  // data API (fixture atau asli): label hari Prediction of the Day dan gauge win rate. Tanpa data: tampilan desain apa adanya.
-  if(NX_DATA&&NX_DATA.currentDay){const e=document.querySelector('.pod-big em'),sp=document.querySelector('.pod-big span');if(e)e.textContent='Day '+NX_DATA.currentDay;if(sp)sp.textContent='of '+NX_DATA.horizonDays}
+  // API data (fixture or real): win rate gauge. Without data the design shows its example.
   if(NX_DATA&&NX_DATA.winRate!==null){const a=document.getElementById('gArc');if(a){a.style.strokeDashoffset=String(1-NX_DATA.winRate);a.style.opacity='1';const c=a.closest('.card'),p=c&&c.querySelector('p');if(p)p.textContent='Score '+NX_DATA.winRateText+(NX_DATA.avgReturnText?' · average return '+NX_DATA.avgReturnText:'')+' across '+NX_DATA.scored+' scored calls. Each commit links to the explorer.'}const t=document.getElementById('gTxt');if(t){t.textContent=NX_DATA.winRateText;t.setAttribute('font-size','26');t.setAttribute('fill','#F2EFEA');t.setAttribute('font-family','inherit')}}
-  else if(NX_DATA&&NX_DATA.latest){const a=document.getElementById('gArc'),p=a&&a.closest('.card')&&a.closest('.card').querySelector('p');if(p){const d=new Date(NX_DATA.latest.maturesAt).toLocaleDateString('en-US',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});p.textContent='No call has been scored yet. The first one is committed on-chain and matures on '+d+' (UTC); it is scored against the price feed then. Average return sits next to it, with an explorer link for every commit.'}}
+  else if(NX_DATA&&NX_DATA.latest){const a=document.getElementById('gArc'),p=a&&a.closest('.card')&&a.closest('.card').querySelector('p');if(p){const d=new Date(NX_DATA.latest.maturesAt).toLocaleDateString('en-US',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});p.textContent='No call has been scored yet. The first one is committed on-chain and matures on '+d+' (UTC); it is scored from public candle prices then. Average return sits next to it, with an explorer link for every commit.'}}
 
   // split headings into words
   document.querySelectorAll('[data-split]').forEach(h=>{
@@ -36,7 +35,7 @@ export function initMotion(NX_DATA) {
   });
   requestAnimationFrame(()=>document.querySelector('#copyA [data-split]')?.classList.add('in'));
 
-  // example commit: grouped hash, countdown and progress (example started 3 days ago)
+  // example commit: grouped hash, countdown and progress (example started 9 hours ago)
   const hex=()=>{const a=new Uint8Array(32);crypto.getRandomValues(a);return '0x'+[...a].map(b=>b.toString(16).padStart(2,'0')).join('')};
   const exHash=document.getElementById('exHash'), finalHash=(NX_DATA&&NX_DATA.latest?NX_DATA.latest.hash:hex());
   const grouped=h=>'<span>0x</span>'+h.slice(2).match(/.{1,8}/g).map(x=>'<span>'+x+'</span>').join('');
@@ -46,7 +45,7 @@ export function initMotion(NX_DATA) {
     const ch='0123456789abcdef';let f=0;const tot=40;
     (function step(){const cur='0x'+final.slice(2).split('').map((c,i)=>i<(f/tot)*64?c:ch[Math.random()*16|0]).join('');el.innerHTML=grouped(cur);if(++f<=tot)requestAnimationFrame(step);else el.innerHTML=grouped(final)})();
   }
-  const DAY=864e5, L=NX_DATA&&NX_DATA.latest, start=L?Date.parse(L.committedAt):Date.now()-3*DAY-37*6e4, end=L?Date.parse(L.maturesAt):start+7*DAY;
+  const DAY=864e5, L=NX_DATA&&NX_DATA.latest, start=L?Date.parse(L.committedAt):Date.now()-9*36e5-37*6e4, end=L?Date.parse(L.maturesAt):start+DAY;
   const exCount=document.getElementById('exCount'), exBar=document.getElementById('exBar');
   function tickCount(){let s=Math.max(0,(end-Date.now())/1000|0);const d=s/86400|0;s%=86400;const h=String(s/3600|0).padStart(2,'0');s%=3600;exCount.textContent=`${d}d ${h}:${String(s/60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
   tickCount(); setInterval(tickCount,1000);
@@ -67,8 +66,8 @@ export function initMotion(NX_DATA) {
     if(t.hasAttribute('data-stagger')) [...t.children].forEach((c,i)=>c.style.transitionDelay=(i*90)+'ms');
     t.querySelectorAll('[data-count]').forEach(count);
     t.querySelectorAll('.bar span').forEach((s,i)=>setTimeout(()=>s.style.width=s.dataset.w+'%',i*150));
-    if(t.classList.contains('ledger')){ scramble(exHash,finalHash); setTimeout(()=>exBar.style.width=Math.min(100,(Date.now()-start)/(7*DAY)*100)+'%',300); }
-    if(t.classList.contains('mini')){ const ds=[...document.querySelectorAll('#days i')]; ds.forEach((d,i)=>setTimeout(()=>{const cd=(NX_DATA&&NX_DATA.currentDay)?NX_DATA.currentDay-1:3;d.classList.toggle('on',i<cd);d.classList.toggle('cur',i===cd)},400+i*140)); }
+    if(t.classList.contains('ledger')){ scramble(exHash,finalHash); setTimeout(()=>exBar.style.width=Math.min(100,(Date.now()-start)/(end-start)*100)+'%',300); }
+    if(t.classList.contains('mini')){ const ds=[...document.querySelectorAll('#days i')]; ds.forEach((d,i)=>setTimeout(()=>{const cd=Math.max(0,Math.min(ds.length,Math.floor((Date.now()-start)/(end-start)*ds.length)));d.classList.toggle('on',i<cd);d.classList.toggle('cur',i===cd)},400+i*140)); }
   }),{threshold:.16,rootMargin:'0px 0px -6% 0px'});
   document.querySelectorAll('[data-reveal],[data-stagger],[data-split]:not(#copyA [data-split])').forEach(el=>io.observe(el));
 
@@ -81,7 +80,7 @@ export function initMotion(NX_DATA) {
 
   // rules carousel
   const rules=[
-    ['Disclosure','Every public channel says it plainly: AI agent. Not affiliated with Robinhood.'],
+    ['Disclosure','Every public channel says it plainly: AI agent. Not affiliated with Kinetiq, Elysium or Hyperliquid.'],
     ['No trade calls','No "buy", no "sell", no "guaranteed to go up", and no price target for any token.'],
     ['No self-promotion','ELYSIA never discusses a token of its own.'],
     ['Sponsored label','Sponsored content opens with the word Sponsored.'],

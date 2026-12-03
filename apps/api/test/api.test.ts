@@ -12,6 +12,7 @@ import {
   signalsResponseSchema,
   leaderboardResponseSchema,
 } from '@elysia/api-client'
+import { buildRiskReport } from '../src/ask'
 import { buildApp } from '../src/app'
 import { buildOpenApi } from '../src/openapi'
 import { testDb } from './test-db'
@@ -188,6 +189,14 @@ describe.skipIf(!dbUp)('API publik', () => {
 
     it('kosong tetap valid', async () => {
       expect(rugRadarResponseSchema.parse((await get('/rug-radar')).json()).items).toEqual([])
+    })
+
+    it('marks Elysium launchpad rows as having no risk data, and Ask gives no indexer report for them', async () => {
+      const token = '0x5555555555555555555555555555555555555555'
+      await db.insert(ponsTokens).values({ address: token, creator: '0xc', name: 'M', symbol: 'MMM', launchedAt: new Date(NOW.getTime() - 5_400_000), blockNumber: 3n, launchpad: 'montra' })
+      const body = rugRadarResponseSchema.parse((await get('/rug-radar')).json())
+      expect(body.items[0]).toMatchObject({ launchpad: 'montra', riskDataAvailable: false, redFlags: [] })
+      expect(await buildRiskReport(db, token, NOW, { explorerBase: EXPLORER })).toEqual({ kind: 'no_data' })
     })
   })
 

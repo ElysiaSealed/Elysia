@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createApiClient, type AlertEvent, type MeResponse, type ProPlanResponse, type TelegramLinkResponse } from '@elysia/api-client'
-import { PAYMENT_FAILED, sendUsdgPayment, sleep, walletMessage } from '@/lib/wallet-pay'
+import { PAYMENT_FAILED, sendTokenPayment, sleep, walletMessage } from '@/lib/wallet-pay'
 import { SESSION_EVENT, announceMeChanged, clearToken, getToken } from '@/lib/session'
 
 const statusOf = (err: unknown) => /HTTP (\d+)/.exec(err instanceof Error ? err.message : '')?.[1] ?? ''
@@ -11,7 +11,7 @@ const utc = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 const SUBSCRIBE_MESSAGES: Record<string, string> = {
   '400': 'That does not look like a transaction hash.',
   '401': 'Your sign-in expired. Connect your wallet again in the top bar.',
-  '402': 'We could not find a valid payment in that transaction. It must be a confirmed USDG transfer to the payment address, for at least the plan price.',
+  '402': 'We could not find a valid payment in that transaction. It must be a confirmed stablecoin transfer to the payment address, for at least the plan price.',
   '403': 'That payment was sent from a different wallet. Connect the wallet that paid.',
   '409': 'That payment was already used.',
   '503': 'ELYSIA Pro is not open yet. Paid features are switched on after the legal review.',
@@ -63,7 +63,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
     void refresh()
   }, [refresh])
 
-  // Alert real-time (SSE). Menyambung ulang dari alert terakhir; berhenti bila sesi atau langganan berakhir.
+  // Real-time alerts (SSE). Reconnects from the last alert; stops when the session or subscription ends.
   const active = Boolean(token && me?.pro.active)
   useEffect(() => {
     if (!token || !active) {
@@ -101,7 +101,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
     return () => ctl.abort()
   }, [client, token, active, refresh])
 
-  // Setelah kode tautan dibuat, tunggu bot menandai chat sebagai tertaut.
+  // After a link code is created, wait for the bot to mark the chat as linked.
   useEffect(() => {
     if (!link) return
     if (me?.pro.telegramLinked) {
@@ -129,7 +129,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
     setBusy('pay')
     setNote(null)
     try {
-      const paid = await sendUsdgPayment(plan, me.address, (hash) => {
+      const paid = await sendTokenPayment(plan, me.address, (hash) => {
         // Kept in the field so a failed activation can be retried in one click; cleared on success.
         setTxHash(hash)
         setNote({ kind: 'ok', text: 'Payment sent. Waiting for it to confirm…' })
@@ -195,7 +195,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
         <div className="pg-kv">
           <div>
             <span className="k">Price</span>
-            <span className="v">{plan ? `$${plan.price.formatted} in USDG` : '-'}</span>
+            <span className="v">{plan ? `$${plan.price.formatted} in ${plan.currency ?? 'USDC'}` : '-'}</span>
           </div>
           <div>
             <span className="k">Period</span>
@@ -203,7 +203,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
           </div>
           <div>
             <span className="k">Network</span>
-            <span className="v">{plan ? `Chain ID ${plan.chainId}` : '-'}</span>
+            <span className="v">{plan ? `${plan.chain?.name ?? 'Chain'} (${plan.chainId})` : '-'}</span>
           </div>
           <div>
             <span className="k">Pay to</span>
@@ -238,7 +238,7 @@ export function ProPanel({ apiUrl }: { apiUrl: string | undefined }) {
             ) : null}
             <div className="pg-actions">
               <button className="btn btn-org" type="button" disabled={busy !== null || !plan} onClick={() => void pay()}>
-                {busy === 'pay' ? 'Waiting for the wallet…' : `${me.pro.active ? 'Renew' : 'Pay'} ${plan ? plan.price.formatted : '…'} USDG`}
+                {busy === 'pay' ? 'Waiting for the wallet…' : `${me.pro.active ? 'Renew' : 'Pay'} ${plan ? plan.price.formatted : '…'} ${plan?.currency ?? 'USDC'}`}
                 <span className="ar">→</span>
               </button>
             </div>

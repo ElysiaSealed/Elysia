@@ -82,6 +82,8 @@ export async function buildRiskReport(db: Db, address: string, now: Date, opts: 
   if (!t) return { kind: 'no_data' }
   const ageSeconds = Math.max(0, Math.floor((now.getTime() - t.launchedAt.getTime()) / 1000))
   if (ageSeconds < MIN_AGE_SECONDS) return { kind: 'too_new' }
+  // Elysium launchpad rows hold no trades, holders or tax. An indexer report would show zeros as findings.
+  if (t.launchpad) return { kind: 'no_data' }
 
   const base = opts.explorerBase.replace(/\/$/, '')
   const link = (a: string) => `${base}/address/${a}`

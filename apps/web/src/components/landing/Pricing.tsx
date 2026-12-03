@@ -8,12 +8,13 @@ export async function Pricing() {
   const ask = findItem(pricing, 'ask')
   const sponsored = findItem(pricing, 'sponsored')
   const note = (paid: boolean) => (paid && !pricing.paymentsOpen ? ' Not open yet.' : '')
+  const { currency } = pricing
   const plans = [
-    { href: '/pro', name: 'ELYSIA Pro', item: pro, text: `Alerts the moment a post is approved, 15 minutes before it goes public on Telegram. Paid in USDG.${note(!pro.free)}`, hot: true },
+    { href: '/pro', name: 'ELYSIA Pro', item: pro, text: `Alerts the moment a post is approved, 15 minutes before it goes public on Telegram. Paid in ${currency}.${note(!pro.free)}`, hot: true },
     { href: '/ask', name: 'Ask ELYSIA', item: ask, text: 'A risk report for one contract or token address, from data ELYSIA has indexed.' },
     // No item: not on sale yet, so the card shows no price.
     { href: '/signals', name: 'Signals API', item: null, text: 'A JSON feed of public ELYSIA posts for bots, dashboards and communities.' },
-    { href: '/sponsored', name: 'Sponsored report', item: sponsored, text: `Project research labelled Sponsored, with no buy recommendation. Paid in USDG.${note(!sponsored.free)}` },
+    { href: '/sponsored', name: 'Sponsored report', item: sponsored, text: `Project research labelled Sponsored, with no buy recommendation. Paid in ${currency}.${note(!sponsored.free)}` },
   ]
   return (
     <section className="sec" id="pricing">
@@ -27,7 +28,7 @@ export async function Pricing() {
         </div>
         {' '}
         <p className="lede" data-reveal="">
-          The public feed and Ask are free. Pro and Sponsored reports are paid in USDG. The Signals API is coming soon. Prices are temporary and can change.
+          The public feed and Ask are free. Pro and Sponsored reports are paid in {currency}. The Signals API is coming soon. Prices are temporary and can change.
         </p>
       </div>
       {' '}

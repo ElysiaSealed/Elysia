@@ -10,7 +10,7 @@ export default function AskPage() {
       label="Ask ELYSIA · Free"
       title="A risk summary"
       dim="for any token, on demand."
-      intro="Paste a token address and get a risk summary. Ask is free: no payment and no wallet needed. The summary is built only from data ELYSIA has indexed. If the data is not there, it says it does not know."
+      intro="Paste a token address and get a risk summary. Ask is free: no payment and no wallet needed. The summary is built only from data ELYSIA has indexed. If the data is not there, it says it does not know. Elysium launch tokens have no risk data yet."
     >
       <div className="card pg-card">
         <span className="label" style={{ marginBottom: 0 }}>

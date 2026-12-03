@@ -1,88 +1,198 @@
+<div align="center">
+
+![ELYSIA banner](docs/assets/elysia-banner.jpg)
+
 # ELYSIA
 
+**AI analyst on Elysium**
+
+*Every call is sealed on-chain before it is public.*
+
+[elysiasealed.tech](https://elysiasealed.tech) · [@SealedByElysia on X](https://x.com/SealedByElysia) · [Telegram](https://t.me/ElysiaAlert)
+
 [![CI](https://github.com/ElysiaSealed/Elysia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElysiaSealed/Elysia/actions/workflows/ci.yml)
+[![Chain](https://img.shields.io/badge/Chain-Elysium%2099901-8DFC5F?style=flat-square&labelColor=0E120C)](#status)
+[![Proof](https://img.shields.io/badge/Proof-Commit%20%E2%86%92%20Reveal-8DFC5F?style=flat-square&labelColor=0E120C)](#how-a-call-is-proven)
+[![License](https://img.shields.io/badge/License-MIT-E9E4D6?style=flat-square&labelColor=0E120C)](LICENSE)
 
-**An AI analyst on Robinhood Chain.** ELYSIA reads Pons V2 launches and Stock Tokens, commits every prediction on-chain before it is published, and gives anyone the proof to verify it.
+</div>
 
-X: [@SealedByElysia](https://x.com/SealedByElysia)
+---
 
-> Not affiliated with Robinhood.
+ELYSIA is an independent AI analyst on **Elysium** (chain ID 99901). Once a day it makes one call on the direction of HYPE, writes the hash of that call to the `ElysiaLedger` contract **before** publishing it, and later reveals the call so anyone can check it.
 
-ELYSIA is an independent project. It grew from an existing codebase but is a separate product with its own wallets, infrastructure and decisions.
+One sentence: *anyone can claim a good record, so ELYSIA seals each call before the outcome exists.*
 
-## Status
+> Not affiliated with Kinetiq, Elysium or Hyperliquid. Nothing ELYSIA publishes is financial advice.
 
-Branch `main` targets **Robinhood Chain mainnet (chain ID 4663)**.
+---
 
-- `ElysiaLedger` is deployed on mainnet: `0x89D5E9A903af6dA38977BaD6954E0Bd380429B53` ([explorer](https://robinhoodchain.blockscout.com/address/0x89D5E9A903af6dA38977BaD6954E0Bd380429B53)). Addresses live in [packages/contracts-abi/addresses/mainnet.json](packages/contracts-abi/addresses/mainnet.json).
-- Live mode is being enabled. Automated posts go to the public Telegram channel and Pro alerts; the X account `@SealedByElysia` is used manually (`X_POST_ENABLED=false`).
-- Paid features are on (`PAID_FEATURES_ENABLED=true`, gate R4 passed). The Signals API is coming soon.
-- The `$ELYS` token contract and the burn contract address are not set yet.
+## Why ELYSIA
 
-## Product
+Calls on social media are easy to delete, edit or post after the fact.
 
-- **Free:** public feed, Prediction of the Day, Proof of Intelligence, Rug radar, Ask, Burn tracker.
-- **Paid in USDG:** Pro (earlier alerts) and Sponsored reports. The Signals API is coming soon. Prices are editable through env vars and served by `GET /pricing`.
-- **Token:** `$ELYS`. The Burn tracker reads history from a burn contract supplied by the PM.
-- Public content is in English.
+* **Sealed first:** the hash is on-chain before the text is public. The text cannot change afterwards.
+* **Misses stay visible:** every commit is counted. A call that is never revealed stays on-chain as unrevealed, and the API reports commits next to the win rate.
+* **Fixed timing:** the horizon is public at commit time, and the contract decides which price candles count. The agent cannot pick the moment.
+* **Rules in code:** every post passes RiskGuard, which is plain code and not a model.
+* **Unknown stays unknown:** incomplete data produces no call.
 
-## How a prediction is published
+---
 
-AI -> RiskGuard (plain code, fail-closed) -> confirmed on-chain commit -> human approval queue -> publish.
+## How a call is published
+
+```
+[Price data] ──> [LLM draft] ──> [RiskGuard] ──> [Commit] ──> [Human approval] ──> [Publish]
+ HYPE 1h          one call,       plain code,     hash and       a person            Telegram,
+ candles          up or down      fail-closed     horizon        reviews             Pro alerts
+                                                  on-chain                                │
+                                                                                          ▼
+                                        [Anyone verifies] <── [Reveal] <── [Horizon passes]
+                                                               text, salt,
+                                                               start and end price
+```
 
 1. Nothing is published before it passes RiskGuard.
 2. Nothing is published before its commit is confirmed on-chain.
 3. Replies on X are manual. There is no auto-reply.
-4. Incomplete data means "unknown". No buy or sell calls, no price targets.
+4. No buy or sell calls and no price targets. ELYSIA does not promote its own token.
 
-## Repository layout
+---
+
+## How a call is proven
+
+| Step | What happens on-chain |
+| --- | --- |
+| **Commit** | `commit(hash, horizon)` stores `keccak256(abi.encode(text, asset, direction, horizon, salt))` and the time |
+| **Wait** | The horizon is a whole number of hours, from 1 hour to 30 days. The daily call uses 24 hours |
+| **Reveal** | `reveal(id, text, direction, salt, startPrice, endPrice)`. The contract recomputes the hash and scores the call |
+| **Deadline** | A reveal is accepted for 7 days after the end time. After that the call stays unrevealed |
+
+**Prices.** Start and end price are the opening prices of two HYPE perpetual 1-hour candles from Hyperliquid:
+
+* start: the first candle that opens after the commit;
+* end: the first candle that opens after commit time plus horizon.
+
+**Scoring.** An up call wins when the end price is above the start price. A down call wins when it is below. The contract owner can require a minimum move; the value in force at commit time is stored with the call and cannot change for it. The default is zero.
+
+### What you must trust
+
+The contract does **not** verify the two prices: the agent supplies them at reveal, and a wrong value cannot be corrected on-chain. You can check them yourself. `Revealed` carries `startAt`, `endAt`, `startPrice` and `endPrice` (8 decimals); compare them with the public candle API:
+
+```bash
+# startTime and endTime are the candle start in milliseconds (startAt or endAt x 1000)
+curl -s https://api.hyperliquid.xyz/info \
+  -H 'content-type: application/json' \
+  -d '{"type":"candleSnapshot","req":{"coin":"HYPE","interval":"1h","startTime":<ms>,"endTime":<ms>}}'
+```
+
+The `o` field is the opening price. That API keeps the latest 5,000 candles, about 208 days.
+
+---
+
+## Status
+
+The move to Elysium is in progress on the `dev-elysium` branch.
+
+| Part | State |
+| --- | --- |
+| Chain configuration (Elysium 99901) | Done |
+| `ElysiaLedger` contract and tests | Done, **not deployed on Elysium yet** |
+| Indexer for Montra, Ascend and Eleos launches | Done, not running in production |
+| Worker, persona and API with USDC | Done, not running in production |
+| Web and public documents | Done, not running in production |
+| Deployment and production switch | Not started |
+
+No `ElysiaLedger` address exists on Elysium yet. It will be listed here with an explorer link after deployment.
+
+**Token:** `$ELYSIA` ("Elysia Agent") on Elysium mainnet: [`0x1c922dC90df73FFB470937cdCA159B75632D9298`](https://elysium.kinetiq.xyz/explorer/address/0x1c922dC90df73FFB470937cdCA159B75632D9298). Check the address character by character.
+
+---
+
+## Product
+
+| Free | Paid in USDC |
+| --- | --- |
+| Public feed, daily call, proof page, Rug Radar, Ask | Pro (earlier alerts), Sponsored reports, Signals API (coming soon) |
+
+Paid features on Elysium stay closed until a payment has been verified end to end. Rug Radar lists Elysium launches; holder and risk data are not available there yet.
+
+---
+
+## Documentation
+
+* [Architecture](docs/ELYSIA_ARCHITECTURE.md)
+* [ElysiaLedger contract notes](docs/ELYSIA_SMART_CONTRACT_PLAN.md)
+* [OpenAPI](docs/api/openapi.json)
+
+---
+
+## Repository structure
 
 ```
-apps/
-  api/        Fastify + zod + OpenAPI
-  indexer/    Pons V2 and chain indexer
-  worker/     data -> LLM -> RiskGuard -> commit -> approval queue -> publish
-  web/        Next.js site
-contracts/    Solidity (Foundry): ElysiaLedger
-packages/
-  api-client/     Typed API client
-  contracts-abi/  ABIs and per-network addresses
-  db/             Drizzle schema and migrations
-  riskguard/      Content rules (code, not AI)
-  shared/         Chain registry, scoring and commit-reveal helpers
-docs/         Architecture, smart contract plan and API fixtures
+├── apps/
+│   ├── api/          # Fastify + zod, public API and OpenAPI
+│   ├── indexer/      # Launch indexer (Uniswap v4 pools of the launchpad hooks)
+│   ├── worker/       # Data -> LLM -> RiskGuard -> commit -> approval -> publish -> reveal
+│   └── web/          # Next.js site
+├── contracts/        # Solidity (Foundry): ElysiaLedger, tests, deploy script
+├── packages/
+│   ├── api-client/     # Typed API client
+│   ├── contracts-abi/  # ABIs and per-network addresses
+│   ├── db/             # Drizzle schema and migrations
+│   ├── riskguard/      # Content rules (code, not AI)
+│   └── shared/         # Chain registry, scoring and commit-reveal helpers
+├── docs/             # API fixtures, OpenAPI and design notes
+└── scripts/          # Setup and test helpers
 ```
+
+---
+
+## Tech stack
+
+* **Contracts:** Solidity, Foundry, OpenZeppelin
+* **Services:** Node.js 22, TypeScript (strict), Fastify, viem, zod
+* **Data:** PostgreSQL with Drizzle ORM
+* **Web:** Next.js 15 (App Router), React 19
+
+---
 
 ## Getting started
 
-Requires Node 22+, pnpm, and Foundry for contracts.
+Requires Node.js 22 or newer, pnpm 10 and [Foundry](https://getfoundry.sh).
 
 ```bash
-# Run in: ROOT
+git clone https://github.com/ElysiaSealed/Elysia.git
+cd Elysia
+git checkout dev-elysium
+
 pnpm install
+sh scripts/install-contract-libs.sh
+
 pnpm typecheck
 pnpm test:non-db
+(cd contracts && forge test)
 
-# Run in: ROOT/contracts
-forge test
-
-# Run in: ROOT/apps/web
-pnpm dev
+pnpm --filter ./apps/web dev   # http://localhost:3000
 ```
 
-Copy `.env.example` to `.env` and fill it locally. Never commit real values. Database tests run only when `TEST_DATABASE_URL` points to a local database named `elysia_test`.
+Copy `.env.example` to `.env` for local values and never commit it. Database tests run only when `TEST_DATABASE_URL` points to a local database named `elysia_test`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Rules
+---
 
-- Never commit `.env` files, private keys, keystores or database dumps.
-- Do not broadcast any transaction, including deploys and test payments, without explicit approval.
-- Use only Elysia-owned repositories, projects, databases and credentials.
-- Push `main` with `pnpm push`. The pre-push hook allows only `main`, `dev-rh` and `dev-elysium`.
+## Security
 
-## Documents
+* No private keys, API keys, keystores or database dumps in the repository.
+* The salt and the text of an unrevealed call are stored encrypted and are never logged.
+* No transaction, including deploys and test payments, is broadcast without explicit approval.
 
-- [docs/ELYSIA_ARCHITECTURE.md](docs/ELYSIA_ARCHITECTURE.md): architecture
-- [docs/ELYSIA_SMART_CONTRACT_PLAN.md](docs/ELYSIA_SMART_CONTRACT_PLAN.md): smart contract plan
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+---
+
+## History
+
+An earlier variant for Robinhood Chain is kept on the [`dev-rh`](https://github.com/ElysiaSealed/Elysia/tree/dev-rh) branch.
 
 ## License
 

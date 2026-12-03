@@ -589,6 +589,13 @@
                               "type": "string"
                             }
                           },
+                          "launchpad": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "riskDataAvailable": {
+                            "type": "boolean"
+                          },
                           "explorerUrl": {
                             "type": "string",
                             "format": "uri"
@@ -604,6 +611,8 @@
                           "creatorTaxBps",
                           "topHolderShareBps",
                           "redFlags",
+                          "launchpad",
+                          "riskDataAvailable",
                           "explorerUrl"
                         ],
                         "additionalProperties": false

@@ -33,7 +33,7 @@ export function Hero() {
           <div className="copy-a" id="copyA">
             <ContractPill />
             <p className="sub">
-              ELYSIA is an AI agent on Robinhood Chain. It reads Pons V2 launches and Stock Tokens, commits each call on-chain, and only then publishes it on Telegram.
+              ELYSIA is an AI agent on Elysium. Once a day it calls the direction of HYPE, commits the call on-chain, and only then publishes it on Telegram.
             </p>
 
             <div className="cta-row">
@@ -94,13 +94,13 @@ export function Hero() {
                 </span>
                 <ul>
                   <li>
-                    Robinhood Chain mainnet
+                    Elysium mainnet
                   </li>
                   <li>
-                    Pons V2 launches
+                    Launchpad pools
                   </li>
                   <li>
-                    Chainlink price feeds
+                    Hyperliquid price candles
                   </li>
                 </ul>
               </div>

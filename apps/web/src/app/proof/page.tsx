@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Empty, PageShell } from '@/components/pages/PageShell'
 import { PredictionRow } from '@/components/pages/PredictionRow'
 import { api, safe } from '@/lib/api'
-import { fmtUtc } from '@/lib/format'
+import { fmtUtc, horizonLabel } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Proof of Intelligence · ELYSIA', alternates: { canonical: '/proof' } }
@@ -14,7 +14,7 @@ export default async function ProofPage() {
       label="Proof of Intelligence"
       title="Every call,"
       dim="on-chain and scored."
-      intro="Each prediction is hashed and committed on-chain before it is posted, then scored automatically against the oracle price. The record below cannot be edited or deleted."
+      intro="Each prediction is hashed and committed on-chain before it is posted, then scored on-chain when it is revealed. The commits cannot be edited or deleted."
     >
       {!proof ? (
         <Empty title="Data unavailable">The record could not be loaded right now. Try again in a moment.</Empty>
@@ -37,12 +37,20 @@ export default async function ProofPage() {
               <span className="n">{proof.stats.pending}</span>
               <span className="t">Pending</span>
             </div>
+            <div className="card pg-stat">
+              <span className="n">{proof.stats.committed}</span>
+              <span className="t">Calls committed</span>
+            </div>
+            <div className="card pg-stat">
+              <span className="n">{proof.stats.expired}</span>
+              <span className="t">Never revealed</span>
+            </div>
           </div>
 
           {proof.current ? (
             <div className="card pg-card">
               <span className="label" style={{ marginBottom: 0 }}>
-                Prediction of the Day · day {proof.current.day} of {proof.current.prediction.horizonDays}
+                Prediction of the Day · {horizonLabel(proof.current.prediction.horizonDays)}
               </span>
               <h3>Committed on-chain, contents sealed until reveal</h3>
               <div className="pg-hash">{proof.current.prediction.hash}</div>
@@ -58,7 +66,7 @@ export default async function ProofPage() {
                 <div>
                   <span className="k">Commit transaction</span>
                   <a className="v pg-link" href={proof.current.prediction.commitTxUrl} target="_blank" rel="noopener">
-                    View on Blockscout
+                    View on the explorer
                   </a>
                 </div>
               </div>
@@ -78,7 +86,7 @@ export default async function ProofPage() {
             </div>
           )}
           <p className="pg-note" style={{ marginTop: 22 }}>
-            Scored by the oracle, not by ELYSIA. Calls can be wrong. Nothing here is financial advice.
+            Scored by the contract’s fixed rule from Hyperliquid HYPE candle prices that ELYSIA submits at reveal. The contract does not verify those prices; anyone can re-check them. Calls can be wrong. Nothing here is financial advice.
           </p>
         </>
       )}

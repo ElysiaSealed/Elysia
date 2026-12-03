@@ -1,16 +1,17 @@
 // Proof of Intelligence component: displays verifiable on-chain predictions and scoring.
+import { horizonLabel } from '@/lib/format'
 import { X_URL } from '@/lib/site'
 import type { NxData } from '@/lib/nx-data'
 
 const STEPS = ['Committed', 'Posted', 'Revealed', 'Scored'] as const
-/** Langkah yang sudah selesai (done) dan yang sedang berjalan (now) menurut status commit. */
+/** Steps already finished (done) and the one in progress (now), from the commit status. */
 function stepClass(i: number, status: 'committed' | 'posted' | 'revealed' | undefined): string {
-  if (!status) return i < 2 ? 'done' : i === 2 ? 'now' : '' // contoh desain
+  if (!status) return i < 2 ? 'done' : i === 2 ? 'now' : '' // design example
   const done = status === 'committed' ? 1 : status === 'posted' ? 2 : 4
   return i < done ? 'done' : i === done ? 'now' : ''
 }
 
-/** `latest` = commit nyata terbaru dari /proof; null = contoh dari desain, berlabel Example. */
+/** `latest` = newest real commit from /proof; null = design example, labelled Example. */
 export function Proof({ latest }: { latest: NxData['latest'] }) {
   const rev = latest?.revealed ?? null
   return (
@@ -45,7 +46,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
             </span>
             <span className="mono net">
               <i />
-              Robinhood Chain · 4663
+              Elysium · 99901
             </span>
           </div>
           {" "}
@@ -77,7 +78,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                     <span className="tk">
                       {rev ? rev.assetSymbol.slice(0, 2).toUpperCase() : 'HY'}
                     </span>
-                    {rev ? rev.assetSymbol : 'NVDA'}
+                    {rev ? rev.assetSymbol : 'HYPE'}
                   </span>
                 )}
               </div>
@@ -100,7 +101,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                   Horizon
                 </span>
                 <span className="v">
-                  {latest ? `${latest.horizonDays} days` : '7 days'}
+                  {latest ? horizonLabel(latest.horizonDays) : '24 hours'}
                 </span>
               </div>
               {" "}
@@ -109,7 +110,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                   Scored against
                 </span>
                 <span className="v">
-                  Price feed
+                  Price candles
                 </span>
               </div>
             </div>
@@ -120,7 +121,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                   Reveal in
                 </span>
                 <span className="mono-v" id="exCount">
-                  4d 00:00:00
+                  0d 15:00:00
                 </span>
               </div>
               {" "}
@@ -158,7 +159,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                 </span>
                 {" "}
                 <h4>
-                  Scored against the price feed, not by ELYSIA
+                  Scored by the contract from public candle prices
                 </h4>
               </div>
               {" "}
@@ -189,10 +190,10 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
               <div>
                 <div className="pod-big">
                   <em>
-                    Day 4
+                    24h
                   </em>
                   <span>
-                    of 7
+                    from commit to result
                   </span>
                 </div>
                 {" "}
@@ -200,43 +201,49 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                   <i>
                     <b />
                     <span>
-                      D1
+                      3h
                     </span>
                   </i>
                   <i>
                     <b />
                     <span>
-                      D2
+                      6h
                     </span>
                   </i>
                   <i>
                     <b />
                     <span>
-                      D3
+                      9h
                     </span>
                   </i>
                   <i>
                     <b />
                     <span>
-                      D4
+                      12h
                     </span>
                   </i>
                   <i>
                     <b />
                     <span>
-                      D5
+                      15h
                     </span>
                   </i>
                   <i>
                     <b />
                     <span>
-                      D6
+                      18h
                     </span>
                   </i>
                   <i>
                     <b />
                     <span>
-                      D7
+                      21h
+                    </span>
+                  </i>
+                  <i>
+                    <b />
+                    <span>
+                      24h
                     </span>
                   </i>
                 </div>

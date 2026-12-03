@@ -1,4 +1,4 @@
-/* Halaman dashboard (proof, rug radar, leaderboard, burn, ask). Hanya memakai token & kelas dasar desain landing. */
+/* Dashboard pages (proof, rug radar, leaderboard, burn, ask). Only landing design tokens and base classes. */
 .pg{padding:130px 24px 40px;min-height:70vh}
 .pg-head{margin-bottom:34px;display:flex;flex-direction:column;gap:14px;max-width:760px}
 .pg-head h1{font-size:clamp(38px,5vw,64px);font-weight:300;letter-spacing:-.035em;line-height:1.02}
@@ -60,7 +60,7 @@ a.pg-row:hover{border-color:var(--line-2)}
   .pg{padding-top:110px}
 }
 
-/* Navbar: ikon X bulat tanpa latar putih, tombol connect wallet, dan 8 tautan */
+/* Navbar: round X icon without white background, connect wallet button and 8 links */
 .nav-x{width:44px;height:44px;flex:none}
 .links a{padding:8px 12px}
 .wallet{position:relative}
@@ -84,7 +84,7 @@ a.pg-row:hover{border-color:var(--line-2)}
   .wallet-btn{padding-left:16px}
 }
 
-/* Navbar: ikon X bulat tanpa latar putih, tombol connect wallet, dan 8 tautan */
+/* Navbar: round X icon without white background, connect wallet button and 8 links */
 .nav-x{width:44px;height:44px;flex:none}
 .links a{padding:8px 12px}
 .wallet{position:relative}
@@ -109,7 +109,7 @@ a.pg-row:hover{border-color:var(--line-2)}
 @media (max-width:350px){
   .nav .logo{font-size:15px}
 }
-/* Ikon X di navbar: efek hover sama dengan tombol oranye (warna aksen + gerak magnet dari NavMagnet) */
+/* Navbar X icon: same hover effect as the orange button (accent colour and NavMagnet movement) */
 .nav-x{color:var(--ink);will-change:transform}
 .nav-x:hover{background:var(--org);border-color:var(--org);color:#0A0A0A}
 @media (max-width:620px){

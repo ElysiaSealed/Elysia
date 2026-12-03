@@ -1,4 +1,4 @@
-// How it works pipeline: from indexing to LLM analysis, RiskGuard, ledger commit, and oracle scoring.
+// How it works pipeline: from indexing to LLM analysis, RiskGuard, ledger commit, and on-chain scoring.
 export function How() {
   return (
     <section className="sec" id="how">
@@ -30,7 +30,7 @@ export function How() {
             </h3>
             {" "}
             <p>
-              An indexer follows Pons V2 launches, graduations and risk signals on Robinhood Chain.
+              An indexer follows new launchpad pools on Elysium, and the worker reads hourly HYPE price candles.
             </p>
             {" "}
             <div className="chips">
@@ -105,7 +105,7 @@ export function How() {
             </h3>
             {" "}
             <p>
-              A language model with tool calls writes the analysis from indexer and on-chain data only. When the data is incomplete, ELYSIA says it doesn't know.
+              A language model with tool calls writes the analysis from price and on-chain data only. When the data is incomplete, ELYSIA says it doesn't know.
             </p>
             {" "}
             <div className="chips">
@@ -193,7 +193,7 @@ export function How() {
             </h3>
             {" "}
             <p>
-              RiskGuard is code, separate from the model. It blocks buy and sell wording, price targets, claims of official ties to Robinhood, and posts that break the disclosure rules.
+              RiskGuard is code, separate from the model. It blocks buy and sell wording, price targets, claims of official ties to Elysium, Kinetiq or Hyperliquid, and posts that break the disclosure rules.
             </p>
             {" "}
             <div className="chips">
@@ -231,7 +231,7 @@ export function How() {
                   target $10
                 </text>
                 <text x="22" y="106">
-                  official Robinhood
+                  official partner
                 </text>
               </g>
               <g stroke="#E3341B" strokeWidth="1.6" strokeLinecap="round">
@@ -269,7 +269,7 @@ export function How() {
             </h3>
             {" "}
             <p>
-              The hash of the assessment and a secret salt goes into the ledger contract on Robinhood Chain. The salt stays private until reveal, so nobody can copy the call before it is proven.
+              The hash of the assessment and a secret salt goes into the ledger contract on Elysium. The salt stays private until reveal, so nobody can copy the call before it is proven.
             </p>
             {" "}
             <div className="chips">
@@ -390,7 +390,7 @@ export function How() {
             </h3>
             {" "}
             <p>
-              When a call expires, ELYSIA reveals it and scores it against the price. The result joins the public record on the Proof page, with explorer links for each transaction.
+              When the horizon ends, ELYSIA reveals the call with two candle prices and the contract scores it. Anyone can re-check those prices. The result joins the public record on the Proof page, with explorer links for each transaction.
             </p>
             {" "}
             <div className="chips">
@@ -398,7 +398,7 @@ export function How() {
                 reveal()
               </span>
               <span>
-                Price feed
+                Price candles
               </span>
               <span>
                 Explorer link

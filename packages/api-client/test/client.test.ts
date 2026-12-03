@@ -42,7 +42,7 @@ describe('createApiClient', () => {
   it('mode fixture mengembalikan data tervalidasi tanpa jaringan', async () => {
     const c = createApiClient({ useFixtures: true })
     expect((await c.getProof()).stats.winRate).toBeNull()
-    expect((await c.getRugRadar()).items[0]?.redFlags).toContain('High creator tax')
+    expect((await c.getRugRadar()).items[0]?.riskDataAvailable).toBe(false)
     expect((await c.getMarket()).assets[0]?.symbol).toBe('NVDA')
     expect((await c.getPrediction(7)).revealed?.won).toBe(true)
   })
@@ -51,7 +51,7 @@ describe('createApiClient', () => {
     const c = createApiClient({ useFixtures: true, proofFixture: 'populated' })
     const p = await c.getProof()
     expect(p.formatted.winRate).toBe('62.5%')
-    expect(p.current?.day).toBe(4)
+    expect(p.current?.day).toBe(1)
   })
 
   it('memanggil baseUrl dan memvalidasi response', async () => {

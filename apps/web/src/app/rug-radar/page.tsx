@@ -13,8 +13,8 @@ export default async function RugRadarPage() {
     <PageShell
       label="Rug radar"
       title="New launches,"
-      dim="with the red flags up front."
-      intro="Launches on Robinhood Chain (Pons V2), read straight from the chain. Creator tax and holder concentration are flagged. ELYSIA does not discuss tokens younger than one hour in its posts."
+      dim="read from the chain."
+      intro="New pools from the Montra, Ascend and Eleos launchpads on Elysium. Holder and risk data are not available yet, so a listing says nothing about how safe a token is."
     >
       <AutoRefresh seconds={15} />
       {!radar ? (
@@ -37,6 +37,12 @@ export default async function RugRadarPage() {
                   <span className="k">Age</span>
                   <span className="mono-v">{fmtAge(t.ageSeconds)}</span>
                 </div>
+                {t.launchpad ? (
+                  <div className="cell">
+                    <span className="k">Launchpad</span>
+                    <span className="mono-v">{t.launchpad}</span>
+                  </div>
+                ) : null}
                 <div className="cell">
                   <span className="k">Creator tax</span>
                   <span className="mono-v">{bpsText(t.creatorTaxBps)}</span>
@@ -47,7 +53,9 @@ export default async function RugRadarPage() {
                 </div>
                 <div className="pg-flags">
                   {t.graduated ? <span className="pg-flag ok">Graduated</span> : null}
-                  {t.redFlags.length === 0 ? (
+                  {!t.riskDataAvailable ? (
+                    <span className="pg-flag">Risk data not available</span>
+                  ) : t.redFlags.length === 0 ? (
                     <span className="pg-flag ok">No flags</span>
                   ) : (
                     t.redFlags.map((f) => (
@@ -63,7 +71,7 @@ export default async function RugRadarPage() {
         </>
       )}
       <p className="pg-note" style={{ marginTop: 22 }}>
-        Flags are automated signals from on-chain data, not a verdict. “n/a” means the value is not known yet. Nothing here is financial advice.
+        “n/a” means the value is not known. A missing flag is not a clean result. Nothing here is financial advice.
       </p>
     </PageShell>
   )

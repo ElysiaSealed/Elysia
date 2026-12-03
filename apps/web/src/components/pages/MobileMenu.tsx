@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 
-/** Menu mobile untuk halaman dalam (di landing, ini ditangani skrip gerak desain). */
+/** Mobile menu for inner pages (on the landing page the design's motion script handles it). */
 export function MobileMenu() {
   useEffect(() => {
     const btn = document.querySelector<HTMLButtonElement>('.menu-btn')

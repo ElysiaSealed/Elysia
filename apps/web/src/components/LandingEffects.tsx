@@ -4,19 +4,19 @@ import { useEffect } from 'react'
 import type { NxData } from '@/lib/nx-data'
 
 /**
- * Menjalankan skrip gerak & scene 3D dari desain sekali setelah hydrate.
- * Urutan sama dengan HTML asli: skrip gerak dulu (mendefinisikan window.__NX), lalu modul three.js.
+ * Runs the design's motion script and 3D scene once after hydration.
+ * Same order as the original HTML: motion script first (defines window.__NX), then the three.js module.
  *
- * Skrip desain memasang observer dan listener global pada DOM yang ada saat dijalankan, sehingga tidak
- * bisa dijalankan ulang. Jika pengguna kembali ke landing lewat navigasi sisi klien (tombol Back dari
- * /pro, dst.), DOM baru tidak terpasang dan seluruh elemen [data-reveal] tetap tersembunyi (halaman
- * kosong). Dalam kasus itu halaman dimuat ulang penuh.
+ * The design script attaches global observers and listeners to the DOM present when it runs, so it cannot run again.
+ * If the user returns to the landing page through client-side navigation (Back from /pro and so on), the new DOM
+ * is not wired and every [data-reveal] element stays hidden (blank page).
+ * In that case the page is fully reloaded.
  */
 export function LandingEffects({ data }: { data: NxData }) {
   useEffect(() => {
     const w = window as unknown as { __NX_BOOTED?: boolean; __NX_LEFT_AT?: number }
     if (w.__NX_BOOTED) {
-      // Remount cepat = StrictMode di dev; remount setelah meninggalkan halaman = kembali dari halaman lain.
+      // A quick remount is StrictMode in dev; a remount after leaving the page is a return from another page.
       if (Date.now() - (w.__NX_LEFT_AT ?? 0) > 500) window.location.reload()
       return
     }

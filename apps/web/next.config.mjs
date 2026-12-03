@@ -1,9 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Skrip gerak dari desain memanipulasi DOM sekali saat mount; StrictMode (efek dobel di dev) akan menjalankannya dua kali.
+  // The design's motion script manipulates the DOM once on mount; StrictMode (double effects in dev) would run it twice.
   reactStrictMode: false,
   transpilePackages: ['@elysia/api-client'],
-  // Fixture API ada di docs/ (di luar apps/web), jadi pelacakan file memakai root monorepo.
+  // API fixtures live in docs/ (outside apps/web), so file tracing uses the monorepo root.
   outputFileTracingRoot: new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'),
 }
 

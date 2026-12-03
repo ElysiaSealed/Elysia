@@ -24,7 +24,7 @@ void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.0,d); gl_F
 /* ===================== HERO: the visor mind ===================== */
 (function hero(){
   const canvas=document.getElementById('hero3d');
-  if(!canvas) return; // hero memakai maskot (MascotStage), bola 3D dimatikan
+  if(!canvas) return; // the hero uses the mascot (MascotStage), so the 3D orb is off
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const PR=Math.min(devicePixelRatio,1.75);
   renderer.setPixelRatio(PR);
@@ -278,7 +278,7 @@ void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.0,d); gl_F
     g.fillStyle=revealed?'#B4FF98':'#A7A29C'; g.beginPath(); g.arc(W-60-cw+28,87,6,0,7); g.fill(); g.fillText(chip,W-60-cw+44,96);
     let h='';for(let k=0;k<16;k++)h+='0123456789abcdef'[Math.random()*16|0];
     g.fillStyle='#F2EFEA'; g.font='300 50px "Geist", sans-serif'; g.fillText('0x'+h.match(/.{4}/g).join(' ')+'…',60,250);
-    const cols=[['ASSET','Stock Token'],['DIRECTION',i%3?'Down':'Up'],['HORIZON','7 days']];
+    const cols=[['ASSET','HYPE'],['DIRECTION',i%3?'Down':'Up'],['HORIZON','24 hours']];
     cols.forEach(([k,v],n)=>{const x=60+n*300; g.fillStyle='#8A7A70'; g.font='22px "Geist Mono", monospace'; g.fillText(k,x,320); g.fillStyle='#F2EFEA'; g.font='400 34px "Geist", sans-serif'; g.fillText(v,x,364);});
     const pts=[]; let y=0; for(let k=0;k<=40;k++){y+= (Math.random()-.46)*14; pts.push([60+k*(W-120)/40, 520+Math.max(-70,Math.min(40,y))]);}
     g.beginPath(); g.moveTo(pts[0][0],590); pts.forEach(([x,yy])=>g.lineTo(x,yy)); g.lineTo(pts[pts.length-1][0],590); g.closePath();

@@ -27,7 +27,7 @@ export function Roadmap() {
               Indexer and ledger
             </h3>
             <p>
-              Pons V2 indexer and the ledger contract on Robinhood Chain mainnet (4663).
+              Elysium launch indexer and the ledger contract for Elysium (99901).
             </p>
           </div>
           {' '}
@@ -63,7 +63,7 @@ export function Roadmap() {
               Readiness review
             </h3>
             <p>
-              Testnet results are reviewed. Mainnet is only evaluated, never assumed.
+              Contract review and a full test run come before any mainnet deployment.
             </p>
           </div>
           {' '}
@@ -75,7 +75,7 @@ export function Roadmap() {
               More tools
             </h3>
             <p>
-              Ask ELYSIA stays free. Pro, the Signals API and Sponsored reports are paid in USDG.
+              Ask ELYSIA stays free. Pro, the Signals API and Sponsored reports are paid in USDC.
             </p>
           </div>
         </div>

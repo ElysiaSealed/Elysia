@@ -22,7 +22,7 @@ function messageFor(err: unknown): string {
   return 'Something went wrong. Try again in a moment.'
 }
 
-/** Tombol connect wallet di navbar (SIWE). Sesi bearer di sessionStorage; tidak ada transaksi dan tidak ada gas. */
+/** Navbar connect wallet button (SIWE). Bearer session in sessionStorage; no transaction and no gas. */
 export function WalletButton({ apiUrl }: { apiUrl: string | undefined }) {
   const [me, setMe] = useState<MeResponse | null>(null)
   const [busy, setBusy] = useState(false)
@@ -36,7 +36,7 @@ export function WalletButton({ apiUrl }: { apiUrl: string | undefined }) {
     try {
       setMe(await createApiClient({ baseUrl: apiUrl }).me(token))
     } catch (err) {
-      // 401 = sesi kedaluwarsa; 503 = fitur dimatikan lagi. Jangan menahan token yang tidak berguna.
+      // 401 = session expired; 503 = feature switched off again. Do not keep a useless token.
       if (statusOf(err) === '401' || statusOf(err) === '503') clearToken()
     }
   }, [apiUrl])
@@ -68,7 +68,7 @@ export function WalletButton({ apiUrl }: { apiUrl: string | undefined }) {
     }
   }, [meAddress, apiUrl])
 
-  // Tutup panel saat klik di luar atau tekan Escape.
+  // Close the panel on an outside click or Escape.
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false)

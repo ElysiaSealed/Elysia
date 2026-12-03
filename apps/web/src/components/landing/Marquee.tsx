@@ -10,16 +10,16 @@ export function Marquee() {
           On-chain proof
         </span>
         <span>
-          Pons V2 launches
+          Elysium launches
         </span>
         <span>
-          Red flags
+          Commit and reveal
         </span>
         <span>
           Prediction of the Day
         </span>
         <span>
-          Contract risk checks
+          HYPE daily call
         </span>
       </div>
     </div>

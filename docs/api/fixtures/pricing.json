@@ -1,5 +1,5 @@
 {
-  "currency": "USDG",
+  "currency": "USDC",
   "paymentsOpen": false,
   "items": [
     { "id": "pro", "name": "Pro", "free": false, "price": { "raw": "5000000", "decimals": 6, "formatted": "5" }, "unit": "period", "periodDays": 30 },

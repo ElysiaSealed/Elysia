@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { PageShell } from '@/components/pages/PageShell'
 import { api, safe } from '@/lib/api'
-import { fmtUtc } from '@/lib/format'
+import { fmtUtc, horizonLabel } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Prediction · ELYSIA' }
@@ -22,7 +22,7 @@ export default async function PredictionPage({ params }: { params: Promise<{ id:
       dim={r ? (r.voided ? 'and it was not scored.' : r.won ? 'and it won.' : 'and it lost.') : fmtUtc(p.maturesAt)}
       intro={
         r
-          ? 'The prediction was hashed and committed before it was posted. Its contents were opened at maturity and scored by the oracle.'
+          ? 'The prediction was hashed and committed before it was posted. Its contents were opened at maturity and scored by the contract from public candle prices.'
           : 'This prediction is committed on-chain. Its text stays hidden until maturity so it cannot be copied before it is proven.'
       }
     >
@@ -46,12 +46,12 @@ export default async function PredictionPage({ params }: { params: Promise<{ id:
           </div>
           <div>
             <span className="k">Horizon</span>
-            <span className="v">{p.horizonDays} days</span>
+            <span className="v">{horizonLabel(p.horizonDays)}</span>
           </div>
           <div>
             <span className="k">Commit transaction</span>
             <a className="v pg-link" href={p.commitTxUrl} target="_blank" rel="noopener">
-              View on Blockscout
+              View on the explorer
             </a>
           </div>
         </div>
@@ -83,7 +83,7 @@ export default async function PredictionPage({ params }: { params: Promise<{ id:
             <div>
               <span className="k">Reveal transaction</span>
               <a className="v pg-link" href={r.revealTxUrl} target="_blank" rel="noopener">
-                View on Blockscout
+                View on the explorer
               </a>
             </div>
           </div>

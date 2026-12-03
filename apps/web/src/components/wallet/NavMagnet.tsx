@@ -3,9 +3,9 @@
 import { useEffect } from 'react'
 
 /**
- * Efek magnet tombol navbar (ikon X, Connect wallet): sama dengan tombol "Follow on X" di hero, yang digerakkan
- * `landing-motion.ts` hanya di landing. Di sini berlaku di semua halaman lewat atribut data-magnet; hanya untuk pointer halus
- * dan dimatikan bila pengguna memilih reduced motion.
+ * Magnet effect for navbar buttons (X icon, Connect wallet): the same as the "Follow on X" button in the hero, which
+ * `landing-motion.ts` drives only on the landing page. Here it applies on every page through data-magnet; fine pointers
+ * only, and off when the user chooses reduced motion.
  */
 export function NavMagnet() {
   useEffect(() => {

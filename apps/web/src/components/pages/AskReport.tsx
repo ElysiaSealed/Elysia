@@ -9,7 +9,7 @@ const RISK_TEXT = { low: 'Low', medium: 'Medium', high: 'High', unknown: 'Not en
 const usd = (n: number | null) => (n === null ? 'unknown' : `$${Math.round(n).toLocaleString('en-US')}`)
 const orUnknown = (n: number | null) => (n === null ? 'unknown' : String(n))
 
-/** Full Ask ELYSIA risk report. Pons V2 tokens use indexer data; other tokens get a limited report. Evaluation follows fixed rules in the API. */
+/** Full Ask ELYSIA risk report. Indexed tokens with risk data use it; other tokens get a limited report. Evaluation follows fixed rules in the API. */
 export function AskReport({ result }: { result: AskResponse }) {
   const r = result.report
   const d = r.details
@@ -21,7 +21,7 @@ export function AskReport({ result }: { result: AskResponse }) {
         {limited ? 'Risk report · limited data' : 'Risk report'}
       </span>
       {limited ? (
-        <p className="pg-note">This token is not tracked by the ELYSIA indexer. Market data comes from DexScreener and holder data from Blockscout. Fields shown as unknown could not be read.</p>
+        <p className="pg-note">This token is not tracked by the ELYSIA indexer. Market data comes from DexScreener and holder data from the block explorer. Fields shown as unknown could not be read.</p>
       ) : null}
       <h3>
         {r.symbol ?? 'Unknown token'} {r.name ? `· ${r.name}` : ''}
@@ -239,7 +239,7 @@ export function AskReport({ result }: { result: AskResponse }) {
       </span>
       <div className="pg-links">
         <a className="pg-link" href={d.token.url} target="_blank" rel="noopener">
-          Token on Blockscout ↗
+          Token on the explorer ↗
         </a>
         {d.market?.pairUrl ? (
           <a className="pg-link" href={d.market.pairUrl} target="_blank" rel="noopener">
@@ -273,7 +273,7 @@ export function AskReport({ result }: { result: AskResponse }) {
       <p className="pg-note">{r.disclaimer}</p>
       {result.paymentTxUrl ? (
         <a className="pg-link" href={result.paymentTxUrl} target="_blank" rel="noopener">
-          Payment on Blockscout ↗
+          Payment on the explorer ↗
         </a>
       ) : (
         <p className="pg-note">Free holder credit used.</p>

@@ -4,7 +4,7 @@ import { Nav } from '@/components/landing/Nav'
 import { Sprite } from '@/components/landing/Sprite'
 import { MobileMenu } from './MobileMenu'
 
-/** Kerangka halaman dalam: nav + footer landing yang sama, tab antar-halaman, dan judul. */
+/** Inner page frame: the landing nav and footer, page tabs and the title. */
 export function PageShell({
   label,
   title,

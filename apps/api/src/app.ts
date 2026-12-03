@@ -303,6 +303,7 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
           creatorTaxBps: ponsTokens.creatorTaxBps,
           topHolderShareBps: ponsTokens.topHolderShareBps,
           redFlags: ponsTokens.redFlags,
+          launchpad: ponsTokens.launchpad,
         })
         .from(ponsTokens)
         .orderBy(desc(ponsTokens.launchedAt))
@@ -320,6 +321,9 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
           creatorTaxBps: r.creatorTaxBps,
           topHolderShareBps: r.topHolderShareBps,
           redFlags: r.redFlags,
+          launchpad: r.launchpad,
+          // Nothing is analyzed for launchpad rows, so an empty flag list there does not mean "no flags".
+          riskDataAvailable: r.launchpad === null,
           explorerUrl: `${cfg.tokenExplorerUrl ?? cfg.explorerUrl}/address/${r.address}`,
         })),
       })

@@ -6,7 +6,7 @@ import { TELEGRAM_URL, X_URL } from '@/lib/site'
 
 const RADAR_ROWS = 3
 
-/** Kartu data nyata: `market` dari /market (snapshot worker) dan `radar` dari /rug-radar; null = API tidak tersedia. */
+/** Live data cards: `market` from /market (worker snapshot) and `radar` from /rug-radar; null = API unavailable. */
 export function Feed({ market, radar }: { market: MarketResponse | null; radar: RugRadarResponse | null }) {
   const top = market?.assets.find((a) => a.series.length >= 2) ?? null
   const geo = top ? chartGeometry(top.series, top.oracle.decimals) : null
@@ -26,7 +26,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
         </div>
         {" "}
         <p className="lede" data-reveal="">
-          {"Robinhood Chain is where Stock Tokens and new Pons V2 tokens trade. With that much activity, traders need a filter that is fast and keeps its record public. ELYSIA is built to be that filter."}
+          {"New tokens launch on Elysium all day. Traders need a filter that keeps its record public, and ELYSIA is built to be that filter."}
         </p>
       </div>
       {" "}
@@ -73,7 +73,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
                 </svg>
               </div>
             ) : (
-              <p className="mkt-empty">ELYSIA has no price history to show yet. The chart appears once a price feed is connected.</p>
+              <p className="mkt-empty">Market snapshots are not collected on Elysium yet, so no chart is shown.</p>
             )}
           </div>
         </article>
@@ -84,7 +84,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
           </h3>
           {" "}
           <p>
-            New Pons V2 launches with their risk flags, read straight from the chain.
+            New Elysium launches, read straight from the chain.
           </p>
           {" "}
           <div className="radar" aria-hidden="true">
@@ -102,7 +102,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
           </h3>
           {" "}
           <p>
-            New launches and graduations, with red flags called out.
+            The newest launchpad pools as they appear.
           </p>
           {" "}
           <div className="viz">
@@ -115,7 +115,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
                       {t.symbol ?? 'Unknown'}
                       <small>{fmtAge(t.ageSeconds)}</small>
                     </span>
-                    {t.redFlags.length > 0 ? <span className="flag">{t.redFlags[0]}</span> : <span className="flag ok">{t.graduated ? 'Graduated' : 'No flags'}</span>}
+                    {!t.riskDataAvailable ? <span className="flag">No risk data</span> : t.redFlags.length > 0 ? <span className="flag">{t.redFlags[0]}</span> : <span className="flag ok">{t.graduated ? 'Graduated' : 'No flags'}</span>}
                   </div>
                 ))}
               </div>
@@ -131,7 +131,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
           </h3>
           {" "}
           <p>
-            One call a day on the direction of an asset, committed on-chain first and scored against the price after it expires.
+            One call a day on the direction of HYPE, committed on-chain first and scored after 24 hours from candle prices.
           </p>
           {" "}
           <div className="viz">
@@ -161,7 +161,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
                   day 0
                 </text>
                 <text x="255" y="104">
-                  expiry
+                  24h later
                 </text>
               </g>
             </svg>
@@ -194,7 +194,7 @@ export function Feed({ market, radar }: { market: MarketResponse | null; radar: 
                 <span className="who">
                   ELYSIA · AI agent
                 </span>
-                Risk summary: ownership, holder spread, creator tax. Not financial advice.
+                Risk summary: what the data shows and what is not known. Not financial advice.
               </div>
             </div>
           </div>

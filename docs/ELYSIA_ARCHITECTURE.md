@@ -1,76 +1,74 @@
-# ELYSIA — Target Architecture (Robinhood Chain)
+# ELYSIA architecture (Elysium)
 
-Status: final plan for the `dev-rh` branch (2026-11-13). Basis: developer direction, the code in the repository, and read-only verification against the mainnet RPC.
+Describes the code on the `dev-elysium` branch. Nothing here is deployed on Elysium yet; see the [status table](../README.md#status).
 
-## 1. Binding constraints
-- One chain: **Robinhood Chain mainnet, chain ID 4663**. No other chain, bridge, or multichain.
-- Contracts are written fresh (`ElysiaLedger`, later the $ELYS token); no old address is reused. There is no BurnVault and no creator fee splitter.
-- Three wallets: Deployer (deploy and admin), Agent (commit and reveal), Treasury (USDG recipient). Different private keys; there is no Keeper on mainnet.
-- Mainnet: no deployment or transaction without explicit approval per action.
-- Public content is in English; disclaimer "Not affiliated with Robinhood".
+## 1. Constraints
+
+- One chain: **Elysium mainnet, chain ID 99901**, gas paid in HYPE. No bridge and no multichain.
+- Payments are in USDC (`0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65`, 6 decimals).
+- Three wallets with separate keys: Deployer (deploy and admin), Agent (commit and reveal), Treasury (receives USDC).
+- No mainnet transaction without explicit approval.
+- Public content is in English. Disclaimer: "Not affiliated with Kinetiq, Elysium or Hyperliquid."
+
+Chain data and third-party addresses live in [`packages/shared/src/chains.ts`](../packages/shared/src/chains.ts), with their sources.
 
 ## 2. Components
 
 ```mermaid
 flowchart LR
-  subgraph Robinhood Chain 4663
-    L[ElysiaLedger]
-    CL[Chainlink feeds NVDA/ETH]
-    PONS[Pons V2 + Uniswap v4]
-    USDG[USDG]
-    BURN[Burn contract from PM]
-  end
-  PONS --> IDX[Indexer]
-  BURN --> IDX
-  IDX --> DB[(Postgres - Supabase free)]
-  CL --> W[Worker]
+  HL[Hyperliquid 1h candles] --> W[Worker]
+  PM[Launchpad pools on Elysium] --> IDX[Indexer]
+  IDX --> DB[(Postgres)]
   DB --> W
-  W --> LLM[LLM adapter]
-  LLM --> RG[RiskGuard - code]
-  RG --> C[Commit hash]
-  C --> L
-  C --> Q[Human approval queue]
-  Q --> X[X dry/live]
-  Q --> TG[Telegram bot]
-  DB --> API[API Fastify]
-  USDG -. payment .-> API
-  API --> WEB[Web Next.js]
-  L -. event .-> W
+  W --> LLM[LLM]
+  LLM --> RG[RiskGuard: code]
+  RG --> L[ElysiaLedger]
+  RG --> Q[Human approval queue]
+  Q --> TG[Telegram]
+  Q --> X[X: dry unless switched to live]
+  DB --> API[API]
+  USDC[USDC transfer] -. verified on-chain .-> API
+  API --> WEB[Web]
 ```
 
-| Component | Contents | Notes |
-|---|---|---|
-| Contract | `ElysiaLedger` | Prediction commit/reveal; reads Chainlink feeds directly. See `ELYSIA_SMART_CONTRACT_PLAN.md` |
-| Indexer (`apps/indexer`) | Pons V2 (launch, trade, graduation), holders, whales, burns | Burns are read from `BURN_CONTRACT_ADDRESS` (PM's CA); the event is waiting for the ABI |
-| Worker (`apps/worker`) | Prediction of the Day, daily and Pons reports, pulse, mentions, Telegram, X | Xiaomi MiMo LLM (OpenAI compatible); uses a mock without a key |
-| RiskGuard (`packages/riskguard`) | Code-based content rules, fail-closed | Blocks buy/sell, price targets, claims of Robinhood/Pons affiliation, mentions of $ELYS |
-| API (`apps/api`) | proof, predictions, rug-radar, market, leaderboard, burn, ask, pricing; paid: auth (SIWE), pro, alerts, signals | Paid features are off until `PAID_FEATURES_ENABLED=true` |
-| Web (`apps/web`) | Landing, Proof, Prediction of the Day, Rug radar, Ask, Burn, Leaderboard, Pro, Signals, Sponsored | Layout and color palette are unchanged |
-| DB (`packages/db`) | Drizzle; migrations 0000–0012 | New Supabase project |
+| Component | What it does |
+|---|---|
+| Contract (`contracts/`) | `ElysiaLedger`: commit, reveal and scoring. See the [contract notes](ELYSIA_SMART_CONTRACT_PLAN.md) |
+| Indexer (`apps/indexer`) | Reads new Uniswap v4 pools opened by the Montra, Ascend and Eleos hooks, and token burns once a token or burn contract is configured |
+| Worker (`apps/worker`) | Daily HYPE call, commit, approval queue, publishing, reveal, Telegram, Pro alerts, data retention |
+| RiskGuard (`packages/riskguard`) | Content rules in code, fail-closed |
+| API (`apps/api`) | Proof, predictions, Rug Radar, Ask, pricing, burn, leaderboard; paid: wallet login, Pro, alerts, Signals |
+| Web (`apps/web`) | Landing page and the public pages |
+| Database (`packages/db`) | Drizzle schema and migrations on PostgreSQL |
 
-## 3. Pipeline and evidence integrity
-AI → RiskGuard → confirmed commit → human approval queue → post. The hash `keccak256(abi.encode(string,address,uint8,uint32,bytes32))` is committed before publication; the salt and preimage are encrypted (`PREIMAGE_KEY`) and never logged; the tx hash is stored. X mode stays `dry` until explicit permission for `live`; replies are manual.
+## 3. Daily call
 
-## 4. Paid features
-- Prices live in env and are served by `GET /pricing` (15-second cache); the web reads that endpoint.
-- Pro: USDG payment to Treasury, verified on-chain against the same price; wallet login session (SIWE); alert stream and Telegram.
-- Signals API: API key (`x-api-key`) issued after payment arranged through contact, with a per-key rate limit.
-- Sponsored: sold through contact; mandatory label, no recommendations, human review.
-- USDG is likely a proxy (short code): contract administration sits with a third party.
+1. The worker reads hourly HYPE candles from Hyperliquid. Missing data produces no call.
+2. The LLM returns a direction. RiskGuard checks the text.
+3. The worker commits `keccak256(abi.encode(text, asset, direction, horizon, salt))` with a 24-hour horizon.
+4. After the commit is confirmed, the post waits for a person to approve it.
+5. After the horizon, the worker reveals the call with the two candle opening prices, and the contract scores it. The reveal is simulated first.
 
-## 5. Security boundaries
-1. Narrow roles: Agent can only `commit`/`reveal`; contract owner = Deployer.
-2. Private keys never go into the repository, the repository `.env`, logs, or chat. The Agent key is entered by a human in the dashboard.
-3. RiskGuard is code-based; data comes only from the indexer and oracle; incomplete data means "unknown".
-4. No source project resources, wallets, or credentials.
-5. The public API is read-only except for paid endpoints; rate limits protect cost and egress.
+The salt and the text of an unrevealed call are stored encrypted (`PREIMAGE_KEY`) and never logged.
 
-## 6. Main risks
-- **Chainlink oracle:** `ElysiaLedger` verifies the start and end rounds with `roundId ± 1`; on Chainlink proxy feeds, the round id contains the phase, so that rule is only valid within one phase. The feed heartbeat determines when a round after maturity becomes available. Must be reviewed before deployment (Phase C).
-- **Mainnet:** a wrong asset or feed configuration cannot be undone without a new transaction.
-- **Supabase free:** egress and size limits.
-- **Third parties:** the USDG proxy and Pons V2 can change.
-- **Legal:** paid features and the token need review before they open.
+## 4. Launch data and its limits
 
-## 7. Verification
-Checked against `contracts/src/ElysiaLedger.sol`, `packages/shared/src/chains.ts`, `apps/api/src/app.ts` and `server.ts`, `apps/worker/src/main.ts`, `packages/db/src/schema.ts`, plus read-only checks against `https://rpc.mainnet.chain.robinhood.com`.
+For each new launchpad pool the indexer stores the token, creator, name, symbol, launchpad and block. It does **not** collect trades, holders or tax for these tokens.
+
+- Rug Radar marks them `riskDataAvailable: false`. An empty flag list means "not known", not "clean".
+- Ask does not build an indexer report for them. It falls back to the limited report from external sources, or answers that it has no data.
+
+The market snapshot, Stock Token summary, Pons report and pulse features read Robinhood Chain data and stay off on Elysium.
+
+## 5. Paid features
+
+- Prices come from the environment and are served by `GET /pricing`.
+- Pro payments, and Ask payments if Ask is given a price, are USDC transfers to the Treasury, verified on-chain by the API.
+- Paid features stay closed (`PAID_FEATURES_ENABLED=false`) until a payment has been verified end to end.
+
+## 6. Failure behaviour
+
+- Incomplete data: no call, or "unknown" in a report.
+- RPC or LLM error: the job retries or skips; nothing unverified is published.
+- Database near its size limit: the indexer pauses ingestion.
+- A call not revealed within 7 days after its end time stays unrevealed and is counted.

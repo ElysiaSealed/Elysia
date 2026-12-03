@@ -4,11 +4,11 @@ export function Token() {
       <div className="head">
         <div data-reveal="">
           <div className="label">
-            Token · deferred
+            Token
           </div>
           {' '}
           <h2>
-            $ELYS.
+            $ELYSIA.
             <br />
             <span className="dim">
               The record comes first.
@@ -17,7 +17,7 @@ export function Token() {
         </div>
         {' '}
         <p className="lede" data-reveal="">
-          $ELYS is the Elysia token on Robinhood Chain. Its contract address is shown here once it is live. Nothing here is a token sale, an offer or financial advice.
+          $ELYSIA is the Elysia token on Elysium. Check its contract address character by character. Nothing here is a token sale, an offer or financial advice.
         </p>
       </div>
       {' '}
@@ -62,16 +62,16 @@ export function Token() {
         {' '}
         <div className="card flow spot" data-reveal="" id="flow2">
           <h3>
-            Paid in USDG
+            Paid in USDC
           </h3>
           {' '}
           <p className="src">
-            Pro, the Signals API and Sponsored reports are paid in USDG on Robinhood Chain. Ask and the public feed stay free.
+            Pro, the Signals API and Sponsored reports are paid in USDC on Elysium. Ask and the public feed stay free.
           </p>
           {' '}
           <div className="bar">
             <span className="burn" data-w="100">
-              USDG
+              USDC
             </span>
             <span className="rest" data-w="0">
               Free

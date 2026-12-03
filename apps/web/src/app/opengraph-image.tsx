@@ -16,7 +16,7 @@ export default async function OgImage() {
         <img src={logo} width={120} height={120} alt="" />
         <div style={{ fontSize: 96, fontWeight: 600, marginTop: 40 }}>ELYSIA</div>
         <div style={{ fontSize: 40, color: '#8cff61', marginTop: 12 }}>Sealed before it speaks.</div>
-        <div style={{ fontSize: 28, color: '#9a9a9a', marginTop: 28 }}>AI analyst on Robinhood Chain. Not affiliated with Robinhood.</div>
+        <div style={{ fontSize: 28, color: '#9a9a9a', marginTop: 28 }}>AI analyst on Elysium. Not affiliated with Kinetiq, Elysium or Hyperliquid.</div>
       </div>
     ),
     size,

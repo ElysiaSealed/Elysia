@@ -1,4 +1,4 @@
-/** Semua waktu UTC. */
+/** All times are UTC. */
 export function fmtUtc(iso: string): string {
   const d = new Date(iso)
   return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`
@@ -18,3 +18,6 @@ export function shortHash(h: string): string {
 export function bpsText(bps: number | null): string {
   return bps === null ? 'n/a' : `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}%`
 }
+
+/** The API rounds horizons to whole days; the daily call is 24 hours. */
+export const horizonLabel = (days: number) => (days === 1 ? '24 hours' : `${days} days`)

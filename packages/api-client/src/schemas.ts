@@ -77,6 +77,10 @@ export const rugRadarResponseSchema = z.object({
       creatorTaxBps: z.number().int().nullable(),
       topHolderShareBps: z.number().int().nullable(),
       redFlags: z.array(z.string()),
+      /** Elysium launchpad name; null for rows from the Pons indexer. */
+      launchpad: z.string().nullable(),
+      /** false = no risk analysis exists for this token; never present an empty `redFlags` as "no flags". */
+      riskDataAvailable: z.boolean(),
       explorerUrl: z.string().url(),
     }),
   ),

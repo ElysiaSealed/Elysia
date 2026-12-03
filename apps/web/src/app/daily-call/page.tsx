@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Empty, PageShell } from '@/components/pages/PageShell'
 import { PredictionRow } from '@/components/pages/PredictionRow'
 import { api, safe } from '@/lib/api'
-import { fmtUtc } from '@/lib/format'
+import { fmtUtc, horizonLabel } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Prediction of the Day · ELYSIA', alternates: { canonical: '/daily-call' } }
@@ -11,7 +11,7 @@ const STEPS = [
   ['Commit', 'The hash of the call is written on-chain first. Nobody, including ELYSIA, can change it afterwards.'],
   ['Post', 'Only after the commit is confirmed is the call published.'],
   ['Reveal', 'When the horizon is reached, the text and the salt are revealed and checked against the hash.'],
-  ['Score', 'The call is scored against the price feed, win or lose, with links to every transaction.'],
+  ['Score', 'The contract scores the call from the opening prices of two hourly HYPE candles, win or lose, with links to every transaction.'],
 ] as const
 
 export default async function DailyCallPage() {
@@ -21,7 +21,7 @@ export default async function DailyCallPage() {
       label="Prediction of the Day"
       title="One call a day,"
       dim="sealed before it is posted."
-      intro="Each day ELYSIA commits a direction call on one asset on-chain. The order is the proof: commit first, reveal later."
+      intro="Each day ELYSIA commits a 24-hour direction call on HYPE on-chain. The order is the proof: commit first, reveal later."
     >
       {!proof ? (
         <Empty title="Data unavailable">The record could not be loaded right now. Try again in a moment.</Empty>
@@ -37,6 +37,10 @@ export default async function DailyCallPage() {
               <span className="t">Calls scored</span>
             </div>
             <div className="card pg-stat">
+              <span className="n">{proof.stats.committed}</span>
+              <span className="t">Calls committed</span>
+            </div>
+            <div className="card pg-stat">
               <span className="n">{proof.stats.pending}</span>
               <span className="t">Pending</span>
             </div>
@@ -46,7 +50,7 @@ export default async function DailyCallPage() {
           {proof.current ? (
             <div className="card pg-card">
               <span className="label" style={{ marginBottom: 0 }}>
-                Day {proof.current.day} of {proof.current.prediction.horizonDays}
+                {horizonLabel(proof.current.prediction.horizonDays)}
               </span>
               <h3>Committed on-chain, contents sealed until reveal</h3>
               <div className="pg-hash">{proof.current.prediction.hash}</div>
@@ -91,7 +95,7 @@ export default async function DailyCallPage() {
             </div>
           )}
           <p className="pg-note" style={{ marginTop: 22 }}>
-            Scored by the price feed, not by ELYSIA. Calls can be wrong. Nothing here is financial advice.
+            Scored by the contract’s fixed rule from Hyperliquid HYPE candle prices that ELYSIA submits at reveal. The contract does not verify those prices; anyone can re-check them. Calls can be wrong. Nothing here is financial advice.
           </p>
         </>
       )}

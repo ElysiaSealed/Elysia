@@ -1,8 +1,8 @@
 type Eip1193 = { request(a: { method: string; params?: unknown[] }): Promise<unknown> }
 
 /**
- * Cabut izin koneksi situs di wallet (wallet_revokePermissions) supaya Sign out juga memutus MetaMask.
- * Upaya terbaik: wallet yang tidak mendukungnya (atau menolak) dibiarkan apa adanya, tanpa galat dan tanpa perubahan.
+ * Revokes the site's wallet permission (wallet_revokePermissions) so Sign out also disconnects MetaMask.
+ * Best effort: a wallet that does not support it (or refuses) is left as is, with no error and no change.
  */
 export async function revokeWalletAccess(): Promise<boolean> {
   try {

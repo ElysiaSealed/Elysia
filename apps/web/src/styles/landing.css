@@ -34,8 +34,8 @@ em.s{font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:-
 .btn-ghost:hover{border-color:#8cff61;color:#8cff61}
 .btn-x svg{width:14px;height:14px}
 
-/* Tombol dengan ikon (Connect wallet, Follow on X): ikon di lingkaran hitam, tanpa putaran panah; sedikit kedalaman agar terasa premium.
-   (Penyimpangan atas desain HTML asli atas permintaan pemilik: panah diganti ikon dompet dan logo X.) */
+/* Buttons with an icon (Connect wallet, Follow on X): icon in a black circle, no rotating arrow; slight depth.
+   (Differs from the original design HTML at the owner's request: arrows replaced by wallet and X icons.) */
 .btn{letter-spacing:.005em}
 .btn-org{box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
 .btn-org:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.34)}
@@ -227,7 +227,7 @@ em.s{font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:-
 .pod-big{display:flex;align-items:baseline;gap:10px;margin:8px 0 2px}
 .pod-big em{white-space:nowrap;font-family:var(--serif);font-style:italic;font-size:clamp(44px,4.4vw,60px);line-height:.9;color:#051402;letter-spacing:-.02em}
 .pod-big span{font-size:15px;color:#0c2605}
-.pod .days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:12px 0 12px}
+.pod .days{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:12px 0 12px}
 .pod .days i{height:42px;border-radius:9px;background:rgba(23,6,0,.14);position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(23,6,0,.14)}
 .pod .days i b{position:absolute;inset:0;background:#1f0a02;transform-origin:bottom;transform:scaleY(0);transition:transform .6s var(--ease)}
 .pod .days i.on b{transform:scaleY(1)}

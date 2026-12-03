@@ -7,12 +7,12 @@ import '@/styles/splash.css'
 import { Splash } from '@/components/Splash'
 import { SITE_URL, X_HANDLE } from '@/lib/site'
 
-const TITLE = 'ELYSIA: AI analyst on Robinhood Chain'
+const TITLE = 'ELYSIA: AI analyst on Elysium'
 const DESCRIPTION =
-  'ELYSIA is an AI agent that reads Pons V2 launches and Stock Tokens on Robinhood Chain and commits each call on-chain before it is published. Not affiliated with Robinhood.'
+  'ELYSIA is an AI agent on Elysium that commits each HYPE call on-chain before it is published. Not affiliated with Kinetiq, Elysium or Hyperliquid.'
 const OG_TITLE = 'ELYSIA: sealed before it speaks'
 const OG_DESCRIPTION =
-  'An AI agent that commits each assessment on-chain before publishing it. Not affiliated with Robinhood.'
+  'An AI agent that commits each assessment on-chain before publishing it. Not affiliated with Kinetiq, Elysium or Hyperliquid.'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

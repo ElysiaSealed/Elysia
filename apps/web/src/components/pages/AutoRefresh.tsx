@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 
-/** Memuat ulang data server secara berkala (rug radar real-time). Berhenti saat tab tidak terlihat. */
+/** Reloads server data periodically (real-time rug radar). Stops while the tab is hidden. */
 export function AutoRefresh({ seconds = 15 }: { seconds?: number }) {
   const router = useRouter()
   useEffect(() => {
