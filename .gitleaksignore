@@ -5,3 +5,4 @@ d056c7bf31f7f5b218c00a6c3205ec8997bce169:apps/api/test/ask-external.test.ts:gene
 d807e0b4c100c251603472041d505a969b21d54b:.env.example:generic-api-key:140
 d807e0b4c100c251603472041d505a969b21d54b:docs/api/fixtures/signals-whales.json:generic-api-key:5
 d807e0b4c100c251603472041d505a969b21d54b:packages/shared/src/chains.ts:generic-api-key:2
+67c7b40882a2f2ae413c2580d6c340c8a0b9007f:apps/indexer/test/launches.test.ts:generic-api-key:8
