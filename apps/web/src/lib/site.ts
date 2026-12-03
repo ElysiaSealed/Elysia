@@ -10,6 +10,9 @@ export const X_URL = X_HANDLE ? `https://x.com/${X_HANDLE}` : '#'
 /** ELYSIA public Telegram channel (https://t.me/ElysiaAlert), set via env. "#" until set. */
 export const TELEGRAM_URL = process.env.NEXT_PUBLIC_TELEGRAM_URL || '#'
 
+/** Montra launchpad on Elysium. Domain given by the developer; keep it exact, look-alike domains exist. */
+export const MONTRA_URL = 'https://montramarkets.xyz/'
+
 /** Official token contract address. Empty or malformed = ContractPill renders nothing. */
 const RAW_CA = process.env.NEXT_PUBLIC_ELYSIA_CA || ''
 export const ELYSIA_CA = /^0x[0-9a-fA-F]{40}$/.test(RAW_CA) ? RAW_CA : ''

@@ -1,6 +1,6 @@
 import { NAV_DIRECT, NAV_GROUPS, itemHref } from '@/lib/nav'
 import { ContractPill } from '@/components/landing/ContractPill'
-import { TELEGRAM_URL, X_URL } from '@/lib/site'
+import { MONTRA_URL, TELEGRAM_URL, X_URL } from '@/lib/site'
 
 export function Footer({ base = '' }: { base?: string }) {
   return (
@@ -28,11 +28,11 @@ export function Footer({ base = '' }: { base?: string }) {
           </div>
           {' '}
           <nav className="fcols" aria-label="Footer">
-            {[...NAV_GROUPS, { label: 'ELYSIA', items: [...NAV_DIRECT, { label: 'Follow on X', href: X_URL }, { label: 'Telegram', href: TELEGRAM_URL }] }].map((g) => (
+            {[...NAV_GROUPS, { label: 'ELYSIA', items: [...NAV_DIRECT, { label: 'Follow on X', href: X_URL }, { label: 'Telegram', href: TELEGRAM_URL }, { label: 'Montra launchpad', href: MONTRA_URL }] }].map((g) => (
               <div key={g.label} className="fcol">
                 <span className="mono">{g.label}</span>
                 {g.items.map((i) => (
-                  <a key={i.label} href={itemHref(i, base)} {...(i.href === X_URL || i.href === TELEGRAM_URL ? { target: '_blank', rel: 'noopener' } : {})}>
+                  <a key={i.label} href={itemHref(i, base)} {...(i.href === X_URL || i.href === TELEGRAM_URL || i.href === MONTRA_URL ? { target: '_blank', rel: 'noopener' } : {})}>
                     {i.label}
                   </a>
                 ))}
