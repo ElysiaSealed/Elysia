@@ -19,6 +19,7 @@ const dexPairSchema = z.object({
   chainId: z.string(),
   dexId: z.string().nullish(),
   url: z.string().url().nullish(),
+  pairAddress: z.string().nullish(),
   baseToken: z.object({ address: z.string(), name: z.string().nullish(), symbol: z.string().nullish() }),
   priceUsd: z.string().nullish(),
   txns: z.object({ h24: z.object({ buys: z.number().int().nonnegative(), sells: z.number().int().nonnegative() }).nullish() }).nullish(),
@@ -44,6 +45,8 @@ export interface MarketData {
   priceChange24hPct: number | null
   /** Earliest pair creation among valid pairs: used as the token age. */
   firstPairAt: Date
+  /** Pair contracts of this token (empty for pools without their own address): not holders. */
+  poolAddresses: string[]
 }
 
 const holderSchema = z.object({ address: z.object({ hash: z.string() }), value: z.string() })
@@ -109,6 +112,7 @@ export async function fetchMarket(fetchFn: FetchLike, chainSlug: string, address
     sells24h: main.txns?.h24?.sells ?? null,
     priceChange24hPct: main.priceChange?.h24 ?? null,
     firstPairAt: new Date(Math.min(...created)),
+    poolAddresses: pairs.flatMap((p) => (p.pairAddress && ADDR.test(p.pairAddress) ? [p.pairAddress] : [])),
   }
 }
 

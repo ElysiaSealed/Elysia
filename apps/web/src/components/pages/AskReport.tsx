@@ -21,7 +21,7 @@ export function AskReport({ result }: { result: AskResponse }) {
         {limited ? 'Risk report · limited data' : 'Risk report'}
       </span>
       {limited ? (
-        <p className="pg-note">This token is not tracked by the ELYSIA indexer. Market data comes from DexScreener and holder data from the block explorer. Fields shown as unknown could not be read.</p>
+        <p className="pg-note">This is a limited report. Market data comes from DexScreener and holder data is read from the chain. Data that is not available is left out and listed at the bottom.</p>
       ) : null}
       <h3>
         {r.symbol ?? 'Unknown token'} {r.name ? `· ${r.name}` : ''}
@@ -40,18 +40,31 @@ export function AskReport({ result }: { result: AskResponse }) {
           <span className="k">Age</span>
           <span className="v">{fmtAge(r.ageSeconds)}</span>
         </div>
-        <div>
-          <span className="k">Graduated</span>
-          <span className="v">{r.graduated ? `Yes (${utc(d.graduatedAt)})` : 'No'}</span>
-        </div>
-        <div>
-          <span className="k">Creator tax</span>
-          <span className="v">{bpsText(r.creatorTaxBps)}</span>
-        </div>
-        <div>
-          <span className="k">Top holder share</span>
-          <span className="v">{bpsText(r.topHolderShareBps)}</span>
-        </div>
+        {/* A limited report does not know graduation, so "No" would be a claim. Missing values are left out there. */}
+        {limited ? null : (
+          <div>
+            <span className="k">Graduated</span>
+            <span className="v">{r.graduated ? `Yes (${utc(d.graduatedAt)})` : 'No'}</span>
+          </div>
+        )}
+        {limited && r.creatorTaxBps === null ? null : (
+          <div>
+            <span className="k">Creator tax</span>
+            <span className="v">{bpsText(r.creatorTaxBps)}</span>
+          </div>
+        )}
+        {limited && r.topHolderShareBps === null ? null : (
+          <div>
+            <span className="k">Top holder share</span>
+            <span className="v">{bpsText(r.topHolderShareBps)}</span>
+          </div>
+        )}
+        {d.holders ? (
+          <div>
+            <span className="k">Holders</span>
+            <span className="v">{d.holders.count.toLocaleString('en-US')}</span>
+          </div>
+        ) : null}
         {r.trades ? (
           <div>
             <span className="k">Trades (buys · sells)</span>
@@ -70,7 +83,7 @@ export function AskReport({ result }: { result: AskResponse }) {
         Signals
       </span>
       <div className="pg-signals">
-        {r.signals.map((s) => (
+        {r.signals.filter((s) => !(limited && s.level === 'unknown')).map((s) => (
           <div key={s.id} className={`pg-sig ${s.level}`}>
             <div className="top">
               <b>{s.label}</b>
@@ -172,6 +185,8 @@ export function AskReport({ result }: { result: AskResponse }) {
         </>
       ) : null}
 
+      {limited && !d.creator ? null : (
+        <>
       <span className="label" style={{ marginBottom: 0 }}>
         Creator wallet
       </span>
@@ -203,6 +218,9 @@ export function AskReport({ result }: { result: AskResponse }) {
           </>
         ) : null}
       </div>
+      {limited ? <p className="pg-note">The wallet that sent the transaction which first created the token supply.</p> : null}
+        </>
+      )}
 
       {d.holders ? (
         <>
@@ -230,7 +248,7 @@ export function AskReport({ result }: { result: AskResponse }) {
               </a>
             ))}
           </div>
-          <p className="pg-note">The bonding curve and pool contracts are left out of the ranking.</p>
+          <p className="pg-note">Known pool contracts are left out of the ranking. Other contracts count as holders.</p>
         </>
       ) : null}
 
@@ -258,26 +276,27 @@ export function AskReport({ result }: { result: AskResponse }) {
         ) : null}
       </div>
 
-      <div className="pg-flags">
-        {r.redFlags.length === 0 ? (
-          <span className="pg-flag ok">No red flags found</span>
-        ) : (
-          r.redFlags.map((f) => (
-            <span key={f} className="pg-flag">
-              {f}
-            </span>
-          ))
-        )}
-      </div>
+      {/* Limited reports never run the red flag checks, so "none found" would be a claim. */}
+      {limited && r.redFlags.length === 0 ? null : (
+        <div className="pg-flags">
+          {r.redFlags.length === 0 ? (
+            <span className="pg-flag ok">No red flags found</span>
+          ) : (
+            r.redFlags.map((f) => (
+              <span key={f} className="pg-flag">
+                {f}
+              </span>
+            ))
+          )}
+        </div>
+      )}
       {r.unknowns.length > 0 ? <p className="pg-note">Not known yet: {r.unknowns.join('; ')}.</p> : null}
       <p className="pg-note">{r.disclaimer}</p>
       {result.paymentTxUrl ? (
         <a className="pg-link" href={result.paymentTxUrl} target="_blank" rel="noopener">
           Payment on the explorer ↗
         </a>
-      ) : (
-        <p className="pg-note">Free holder credit used.</p>
-      )}
+      ) : null}
     </div>
   )
 }

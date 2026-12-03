@@ -44,7 +44,8 @@ import { createTtlCache } from './cache'
 import { DEFAULT_ASK_LIMITS, createAskLimiter, type AskLimits } from './ask-limit'
 import { getAddress } from 'viem'
 import { buildRiskReport, verifyUsdgPayment, type AskConfig } from './ask'
-import { buildExternalReport } from './ask-external'
+import { buildExternalReport, MIN_AGE_SECONDS } from './ask-external'
+import { NO_CHAIN_DATA, readChainData, type ChainReader } from './chain-data'
 import { fetchChainData, fetchMarket, type FetchLike } from './external-token'
 import { formatBps, formatUnits, formatWinRate, shortAddress } from './format'
 import { createLinkCode, proStatus, subscribe, unlinkTelegram, type ProConfig } from './pro'
@@ -89,6 +90,8 @@ export interface AppConfig {
   publicCacheSeconds?: number
   /** HTTP client for DexScreener and Blockscout lookups on tokens outside Pons V2. Default: global fetch. */
   externalFetch?: FetchLike
+  /** Computes holders and creator from the chain (no explorer API). Without it Blockscout is used. */
+  chainReader?: ChainReader
   now?: () => Date
 }
 
@@ -124,6 +127,8 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
   const fixedCache = createTtlCache(baseCacheMs * 30, () => now().getTime())
   // Third-party lookups for Ask: short fixed TTL so repeated requests do not burn DexScreener/Blockscout quota.
   const externalCache = createTtlCache(60_000, () => now().getTime())
+  // Reading a token's whole transfer history is heavier than an HTTP lookup: kept longer.
+  const holderCache = createTtlCache(300_000, () => now().getTime())
   const txPath = cfg.explorerTxPath ?? CHAINS.elysium.explorerTxPath
   const tx = (hash: string) => `${cfg.explorerUrl}${txPath}${hash}`
   // The service serves one chain, Elysium mainnet, unless overridden.
@@ -714,10 +719,17 @@ export function buildApp(cfg: AppConfig): FastifyInstance {
     // Not in the Pons V2 indexer: fall back to a limited report from DexScreener + Blockscout (cached to spare third-party rate limits).
     if (result.kind === 'no_data') {
       const fetchFn = cfg.externalFetch ?? (fetch as unknown as FetchLike)
-      const [market, chain] = await externalCache.get(address.toLowerCase(), () =>
-        Promise.all([fetchMarket(fetchFn, serviceChainSlug, address), fetchChainData(fetchFn, explorerBase, address, POOL_ADDRESSES)]),
-      )
-      result = buildExternalReport(market, chain, getAddress(address), now(), { explorerBase })
+      const key = address.toLowerCase()
+      const reader = cfg.chainReader
+      const market = await externalCache.get(`market:${key}`, () => fetchMarket(fetchFn, serviceChainSlug, address))
+      // No report without a market or under the minimum age, so the history is not read for those.
+      const reportable = market !== null && now().getTime() - market.firstPairAt.getTime() >= MIN_AGE_SECONDS * 1000
+      const chain = !reader
+        ? await externalCache.get(`chain:${key}`, () => fetchChainData(fetchFn, explorerBase, address, POOL_ADDRESSES))
+        : reportable
+          ? await holderCache.get(key, () => readChainData(reader, getAddress(address), [...POOL_ADDRESSES, ...market.poolAddresses]))
+          : NO_CHAIN_DATA
+      result = buildExternalReport(market, chain, getAddress(address), now(), { explorerBase, fromChain: reader !== undefined })
     }
     if (result.kind !== 'report') return reply.code(422).send({ error: result.kind === 'too_new' ? 'token_too_new' : 'no_data' })
 

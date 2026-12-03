@@ -3,6 +3,7 @@ import { createDb } from '@elysia/db'
 import { createPublicClient, http } from 'viem'
 import { CHAINS, chainSlug } from '@elysia/shared'
 import { buildApp } from './app'
+import { createChainReader } from './chain-data'
 import { resolvePaymentNetwork } from './payment-network'
 
 const env = z
@@ -120,7 +121,12 @@ const holder =
         freeAsksPerMonth: env.HOLDER_FREE_ASKS_PER_MONTH,
       }
     : undefined
+// The Elysium explorer blocks automated requests, so holders and creator are computed from the chain. No retries: a refused
+// log range is split by the reader instead.
+const chainReader =
+  env.CHAIN_ID === CHAINS.elysium.id ? createChainReader(createPublicClient({ transport: http(CHAINS.elysium.rpc, { timeout: 15_000, retryCount: 0 }) })) : undefined
 const app = buildApp({
+  ...(chainReader ? { chainReader } : {}),
   db,
   explorerUrl: env.EXPLORER_URL.replace(/\/$/, ''),
   explorerTxPath: env.EXPLORER_TX_PATH.startsWith('/') ? env.EXPLORER_TX_PATH : `/${env.EXPLORER_TX_PATH}`,

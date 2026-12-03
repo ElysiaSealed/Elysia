@@ -3,13 +3,13 @@ import { ASK_DISCLAIMER, type ReportOptions, type ReportResult } from './ask'
 import { buildExternalSignals, riskLevelOf } from './ask-signals'
 import type { ChainData, MarketData } from './external-token'
 
-const MIN_AGE_SECONDS = 3600
+export const MIN_AGE_SECONDS = 3600
 
 /**
  * Limited report for a token outside the Pons V2 indexer. Same fail-closed rules: no market data or unknown age means no report,
  * tokens under one hour are not discussed, and every missing field is listed as unknown.
  */
-export function buildExternalReport(market: MarketData | null, chain: ChainData, address: string, now: Date, opts: ReportOptions): ReportResult {
+export function buildExternalReport(market: MarketData | null, chain: ChainData, address: string, now: Date, opts: ReportOptions & { fromChain?: boolean }): ReportResult {
   if (!market) return { kind: 'no_data' }
   const ageSeconds = Math.max(0, Math.floor((now.getTime() - market.firstPairAt.getTime()) / 1000))
   if (ageSeconds < MIN_AGE_SECONDS) return { kind: 'too_new' }
@@ -27,7 +27,9 @@ export function buildExternalReport(market: MarketData | null, chain: ChainData,
       }
     : null
 
-  const unknowns = ['creator tax is not read for tokens outside Pons V2', 'bonding curve and creator trading history are not tracked']
+  const unknowns = opts.fromChain
+    ? ['creator tax is not available for this token', 'graduation status and creator trading history are not tracked']
+    : ['creator tax is not read for tokens outside Pons V2', 'bonding curve and creator trading history are not tracked']
   if (!chain.creator) unknowns.push('creator wallet could not be read')
   if (!top) unknowns.push('holder distribution could not be read')
   if (chain.verified === null) unknowns.push('contract verification status could not be read')
@@ -79,7 +81,7 @@ export function buildExternalReport(market: MarketData | null, chain: ChainData,
         creatorActivity: null,
         holders,
       },
-      disclaimer: `${ASK_DISCLAIMER} Limited data: market data from DexScreener and holder data from Blockscout, not verified by ELYSIA.`,
+      disclaimer: `${ASK_DISCLAIMER} Limited data: ${opts.fromChain ? 'market data from DexScreener, not verified by ELYSIA; holder data computed from on-chain transfers' : 'market data from DexScreener and holder data from Blockscout, not verified by ELYSIA'}.`,
     },
   }
 }
