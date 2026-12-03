@@ -55,6 +55,7 @@ export const ponsTokens = pgTable(
     topHolderShareBps: integer('top_holder_share_bps'),
     redFlags: jsonb('red_flags').$type<string[]>().notNull().default([]),
     blockNumber: bigint('block_number', { mode: 'bigint' }).notNull(),
+    launchpad: text('launchpad'), // Elysium launchpad name; null for Pons rows
   },
   (t) => [index('pons_tokens_launched_idx').on(t.launchedAt), index('pons_tokens_curve_idx').on(t.curve)],
 )

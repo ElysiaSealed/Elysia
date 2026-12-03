@@ -1,5 +1,5 @@
 import { and, isNotNull, lt } from 'drizzle-orm'
-import { authNonces, authSessions, databaseSizeBytes, proAlerts, priceSnapshots, ponsTrades, whaleTransfers, type createDb } from '@elysia/db'
+import { authNonces, authSessions, databaseSizeBytes, proAlerts, priceSnapshots, ponsTokens, ponsTrades, whaleTransfers, type createDb } from '@elysia/db'
 
 type Db = ReturnType<typeof createDb>['db']
 
@@ -12,6 +12,8 @@ export interface RetentionConfig {
   snapshotsDays: number
   /** Days to keep Pro alerts that were already sent to Telegram. */
   alertsDays: number
+  /** Days to keep launch rows. Unset (default) keeps them all; meant for Elysium, which launches thousands per day. */
+  launchesDays?: number | undefined
 }
 
 export const DEFAULT_RETENTION: RetentionConfig = { tradesDays: 30, whalesDays: 30, snapshotsDays: 7, alertsDays: 30 }
@@ -27,6 +29,7 @@ export async function pruneOldData(db: Db, cfg: RetentionConfig, now: Date = new
   const cutoff = (days: number) => new Date(now.getTime() - days * DAY_MS)
   const count = (r: unknown) => Number((r as { count?: number }).count ?? 0)
   return {
+    ...(cfg.launchesDays ? { ponsTokens: count(await db.delete(ponsTokens).where(lt(ponsTokens.launchedAt, cutoff(cfg.launchesDays)))) } : {}),
     ponsTrades: count(await db.delete(ponsTrades).where(lt(ponsTrades.at, cutoff(cfg.tradesDays)))),
     whaleTransfers: count(await db.delete(whaleTransfers).where(lt(whaleTransfers.at, cutoff(cfg.whalesDays)))),
     priceSnapshots: count(await db.delete(priceSnapshots).where(lt(priceSnapshots.at, cutoff(cfg.snapshotsDays)))),

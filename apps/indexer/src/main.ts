@@ -3,9 +3,10 @@ import { createPublicClient, getAddress, http, parseAbi, type PublicClient } fro
 import { z } from 'zod'
 import { createDb, databaseSizeBytes, indexerState, ponsTokens } from '@elysia/db'
 import { CHAINS } from '@elysia/shared'
-import { burnedAbi, curveAbi, erc20Abi, factoryAbi, transferAbi } from './abi'
+import { burnedAbi, curveAbi, erc20Abi, factoryAbi, poolManagerAbi, transferAbi } from './abi'
 import { processBurns, type BurnLog } from './burns'
 import { applyTransfers, defaultExcluded, type TransferLog, type WhaleToken } from './holders'
+import { insertLaunches, readLaunches, selectLaunches, type PoolLog } from './launches'
 import { processLogs, type PonsLog, type TokenMeta } from './process'
 import { addr, envSchema } from './config'
 
@@ -17,10 +18,13 @@ if (!parsedEnv.success) {
 }
 const env = parsedEnv.data
 
-const STATE = 'pons'
 const net = CHAINS[env.CHAIN_ENV]
+// Elysium reads launchpad pools instead of the Pons factory; each variant keeps its own cursor.
+const launchpads = 'launchpads' in net ? net.launchpads : null
+const quotes = ['0x0000000000000000000000000000000000000000', ...('whype' in net ? [net.whype, net.usdc] : [])]
+const STATE = launchpads ? 'elysium' : 'pons'
 const factory = (env.PONS_FACTORY ?? net.pons.factory) as `0x${string}` | null | undefined
-if (!factory) {
+if (!factory && !launchpads) {
   console.error(`indexer: alamat factory Pons belum ada untuk ${env.CHAIN_ENV} (lihat BLOCKERS #6); berhenti`)
   process.exit(1)
 }
@@ -73,7 +77,7 @@ async function priceE8(token: string): Promise<bigint | null> {
   return r && r[1] > 0n ? r[1] : null
 }
 
-const excluded = defaultExcluded([net.pons.hook, net.uniswapV4.poolManager, net.pons.graduationExecutor, factory])
+const excluded = defaultExcluded([net.pons.hook, net.uniswapV4.poolManager, net.pons.graduationExecutor, factory ?? null])
 const burnContract = env.BURN_CONTRACT_ADDRESS ? (env.BURN_CONTRACT_ADDRESS as `0x${string}`) : null
 // Without a burn contract: burns are read from Transfer events of the $ELYS token. With a burn contract this path is off so burns are not counted twice.
 const elysToken = !burnContract && env.ELYS_TOKEN_ADDRESS ? (env.ELYS_TOKEN_ADDRESS as `0x${string}`) : null
@@ -158,6 +162,39 @@ async function databaseTooLarge(): Promise<boolean> {
   return sizeBlocked
 }
 
+async function fetchPoolLogs(from: bigint, to: bigint): Promise<PoolLog[]> {
+  const address = [...new Set(launchpads!.map((p) => p.poolManager))]
+  const logs = await client.getLogs({ address, event: poolManagerAbi[0], fromBlock: from, toBlock: to })
+  return logs as unknown as PoolLog[]
+}
+
+/** Elysium: new launchpad pools and burns. No holder or whale tracking: far too many new tokens for the free database. */
+async function tickLaunchpads(from: bigint, to: bigint): Promise<void> {
+  const { launches, skipped } = selectLaunches(await fetchPoolLogs(from, to), launchpads!, quotes)
+  const rows = await readLaunches(
+    {
+      creatorOf: async (hash) => (await client.getTransaction({ hash })).from,
+      readText: (token, fn) => tryRead(client.readContract({ address: token, abi: erc20Abi, functionName: fn })),
+      blockTime,
+    },
+    launches,
+  )
+  const burnLogs = await fetchBurns(from, to)
+  const r = await db.transaction(async (tx) => {
+    const d = tx as unknown as Db
+    const inserted = await insertLaunches(d, rows)
+    const burned = await processBurns(d, burnLogs, blockTime)
+    await tx
+      .insert(indexerState)
+      .values({ name: STATE, lastBlock: to })
+      .onConflictDoUpdate({ target: indexerState.name, set: { lastBlock: to, updatedAt: new Date() } })
+    return { inserted, burned }
+  })
+  cursor = to
+  if (r.inserted || r.burned || skipped)
+    console.log(`indexer: blocks ${from}-${to}: ${r.inserted} launch, ${skipped} pool skipped (token side unclear), ${r.burned} burn`)
+}
+
 async function tick() {
   if (await databaseTooLarge()) return
   const head = await client.getBlockNumber()
@@ -169,6 +206,7 @@ async function tick() {
   const next = cursor !== null ? cursor + 1n : (env.INDEXER_START_BLOCK ?? head)
   if (next > head) return
   const to = next + env.INDEXER_CHUNK_BLOCKS - 1n < head ? next + env.INDEXER_CHUNK_BLOCKS - 1n : head
+  if (launchpads) return tickLaunchpads(next, to)
 
   const ponsLogs = await fetchLogs(next, to)
   const burnLogs = await fetchBurns(next, to)
@@ -200,7 +238,13 @@ async function tick() {
     console.log(`indexer: blok ${next}-${to}: ${r.launches} launch, ${r.trades} trade, ${r.graduations} graduation, ${r.whales} whale, ${r.burned} burn`)
 }
 
-console.log(`indexer: ${env.CHAIN_ENV}, factory ${factory}, whale ${[...whaleTokens.values()].map((w) => w.symbol).join(',') || '-'}, burn ${burnContract ? `vault ${burnContract}` : elysToken ? `transfer $ELYS ${elysToken}${burnFrom ? ` dari ${burnFrom}` : ''}` : 'nonaktif'}`)
+// A wrong RPC_URL would index another chain into the Elysium cursor: stop instead.
+if (launchpads && (await client.getChainId()) !== net.id) {
+  console.error(`indexer: RPC is not chain ${net.id}; stopping`)
+  process.exit(1)
+}
+
+console.log(`indexer: ${env.CHAIN_ENV}, ${launchpads ? `launchpads ${launchpads.map((p) => p.name).join(',')}` : `factory ${factory}`}, whale ${[...whaleTokens.values()].map((w) => w.symbol).join(',') || '-'}, burn ${burnContract ? `vault ${burnContract}` : elysToken ? `transfer $ELYS ${elysToken}${burnFrom ? ` dari ${burnFrom}` : ''}` : 'nonaktif'}`)
 for (;;) {
   try {
     await tick()

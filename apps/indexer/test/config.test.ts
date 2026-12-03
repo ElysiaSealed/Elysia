@@ -15,6 +15,7 @@ describe('indexer config defaults', () => {
 
   it('the testnet stays selectable only explicitly; unknown chains are rejected', () => {
     expect(envSchema.parse({ ...base, CHAIN_ENV: 'testnet' }).CHAIN_ENV).toBe('testnet')
+    expect(envSchema.parse({ ...base, CHAIN_ENV: 'elysium' }).CHAIN_ENV).toBe('elysium')
     expect(envSchema.safeParse({ ...base, CHAIN_ENV: 'localhost' }).success).toBe(false)
     expect(envSchema.safeParse({ ...base, CHAIN_ENV: 'elysiumTestnet' }).success).toBe(false)
   })

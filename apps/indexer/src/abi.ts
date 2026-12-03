@@ -26,3 +26,8 @@ export const transferAbi = parseAbi(['event Transfer(address indexed from, addre
 
 /** Burned event of the burn contract provided by PM. The signature is PENDING until the contract address and ABI are given; adjust it then. */
 export const burnedAbi = parseAbi(['event Burned(address indexed caller, uint256 pairSpent, uint256 elysBurned)'])
+
+/** Uniswap v4 PoolManager event; topic0 0xdd466e67... matches the logs on Elysium. */
+export const poolManagerAbi = parseAbi([
+  'event Initialize(bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick)',
+])

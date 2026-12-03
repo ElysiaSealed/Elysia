@@ -18,6 +18,16 @@ export interface ChainConfig {
   /** Native USDC (6 decimals). Only set for Elysium mainnet. */
   readonly usdc?: `0x${string}` | null
   readonly uniswapV4: { readonly poolManager: `0x${string}` | null }
+  /** Wrapped native token. Only set for Elysium mainnet. */
+  readonly whype?: `0x${string}`
+  /** Launchpads recognised by the hook of their Uniswap v4 style pools. */
+  readonly launchpads?: readonly Launchpad[]
+}
+
+export interface Launchpad {
+  readonly name: 'montra' | 'ascend' | 'eleos'
+  readonly poolManager: `0x${string}`
+  readonly hook: `0x${string}`
 }
 
 const unknownAddrs = {
@@ -65,7 +75,7 @@ export const CHAINS = {
   },
   // Elysium (Kinetiq L2 on Hyperliquid, gas: HYPE). Source: elysium.kinetiq.xyz/docs; eth_chainId checked 2026-12-03.
   // WARNING: viem's built-in "elysium" chains are 1338/1339 (Vulcan Forged), NOT these.
-  // No Pons, Chainlink, USDG or verified PoolManager here: those stay null.
+  // No Pons, Chainlink or USDG here: those stay null.
   elysium: {
     id: 99901, // 0x1863d
     name: 'Elysium',
@@ -77,6 +87,15 @@ export const CHAINS = {
     pons: { factory: null, hook: null, graduationExecutor: null },
     ...unknownAddrs,
     usdc: '0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65', // symbol/decimals/code checked on-chain 2026-12-03
+    whype: '0xbA876237B0F021A6c6D852d6c26E107997cC5E81',
+    uniswapV4: { poolManager: '0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1' },
+    // Names: docs.bitquery.io "Elysium Launchpads API" (third party, no official launchpad docs found).
+    // Checked on-chain 2026-12-03: each hook's poolManager() returns the PoolManager listed and it initialises pools.
+    launchpads: [
+      { name: 'montra', poolManager: '0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1', hook: '0x6b1216a40b65c83e9c9e18a562c446697b8cf8ec' },
+      { name: 'ascend', poolManager: '0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1', hook: '0xe0def4221b9840a610d4e7d55812a79a6431a8ec' },
+      { name: 'eleos', poolManager: '0x5c54a7293d96b11a29a0256ee8dfdbc3059637da', hook: '0x8680965555dcea2a4c0ed3a29e59a8aa424e6acc' },
+    ],
   },
   elysiumTestnet: {
     id: 99801, // 0x185d9

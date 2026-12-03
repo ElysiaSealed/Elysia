@@ -9,7 +9,7 @@ export const envSchema = z
     /** Tanpa nilai: memakai RPC chain yang dipilih (CHAINS[CHAIN_ENV].rpc). */
     RPC_URL: z.string().url().optional(),
     /** Default: Robinhood Chain mainnet (4663). The testnet is selectable only explicitly. */
-    CHAIN_ENV: z.enum(['testnet', 'mainnet']).default('mainnet'),
+    CHAIN_ENV: z.enum(['testnet', 'mainnet', 'elysium']).default('mainnet'),
     PONS_FACTORY: z.string().optional(),
     /** Blok awal bila belum ada kursor. Kosong = mulai dari ujung chain (tanpa backfill). */
     INDEXER_START_BLOCK: z.coerce.bigint().optional(),

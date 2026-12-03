@@ -99,6 +99,13 @@
       "when": 1794585207897,
       "tag": "0013_tough_wallow",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796276379961,
+      "tag": "0014_awesome_karma",
+      "breakpoints": true
     }
   ]
 }

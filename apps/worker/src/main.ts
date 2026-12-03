@@ -55,6 +55,7 @@ const env = z
     RETAIN_WHALES_DAYS: z.coerce.number().int().min(1).default(DEFAULT_RETENTION.whalesDays),
     RETAIN_SNAPSHOTS_DAYS: z.coerce.number().int().min(2).default(DEFAULT_RETENTION.snapshotsDays),
     RETAIN_ALERTS_DAYS: z.coerce.number().int().min(1).default(DEFAULT_RETENTION.alertsDays),
+    RETAIN_LAUNCHES_DAYS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).optional()),
     DB_SIZE_WARN_MB: z.coerce.number().int().positive().default(350),
     DB_SIZE_LIMIT_MB: z.coerce.number().int().positive().default(420),
     /** Pulse: satu post dari peristiwa nyata (graduation/launch Pons, harga Stock Token) paling cepat tiap PULSE_INTERVAL_MINUTES. Default mati; jenis antrian "pulse" harus ada di X_POST_KINDS agar terbit ke X. */
@@ -300,6 +301,7 @@ async function housekeeping(): Promise<void> {
     whalesDays: env.RETAIN_WHALES_DAYS,
     snapshotsDays: env.RETAIN_SNAPSHOTS_DAYS,
     alertsDays: env.RETAIN_ALERTS_DAYS,
+    launchesDays: env.RETAIN_LAUNCHES_DAYS,
   })
   const total = Object.values(removed).reduce((a, n) => a + n, 0)
   const size = await checkDatabaseSize(db, env.DB_SIZE_WARN_MB, env.DB_SIZE_LIMIT_MB)
