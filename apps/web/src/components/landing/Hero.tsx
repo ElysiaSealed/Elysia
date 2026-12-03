@@ -37,12 +37,12 @@ export function Hero() {
             </p>
 
             <div className="cta-row">
-              <a href={X_URL} target="_blank" rel="noopener" className="hero-btn-primary magnet">
-                {"Follow on X "}
+              <a href="/proof" className="hero-btn-primary magnet">
+                {"See the proof "}
                 <span className="btn-arrow" aria-hidden="true">→</span>
               </a>
-              <a href="#how" className="hero-btn-ghost magnet">
-                {"How a call is proved "}
+              <a href={X_URL} target="_blank" rel="noopener" className="hero-btn-ghost magnet">
+                {"Follow on X "}
                 <span className="btn-arrow" aria-hidden="true">↗</span>
               </a>
             </div>
