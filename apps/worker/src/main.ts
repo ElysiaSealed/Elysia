@@ -311,7 +311,23 @@ async function housekeeping(): Promise<void> {
   if (deps && (await deps.ledger.agentBalance()) < MIN_AGENT_BALANCE_WEI) console.error(`worker: agent wallet ${deps.ledger.agentAddress} is low on gas (below 0.005 HYPE)`)
 }
 
+/** One failing job must not stop the jobs after it. */
+async function isolated(name: string, job: () => Promise<void>): Promise<void> {
+  try {
+    await job()
+  } catch (e) {
+    console.error(`worker: ${name} failed:`, e instanceof Error ? e.message : String(e))
+  }
+}
+
 async function tick(): Promise<void> {
+  // Reveals go first: they have a deadline on-chain, and nothing else may stand in front of them.
+  if (deps) {
+    await isolated('reveal', async () => {
+      const revealed = await revealMatured(deps)
+      if (revealed.length) console.log(`worker: revealed=${revealed.join(',')}`)
+    })
+  }
   if (Date.now() - lastHousekeepingAt >= HOUSEKEEPING_MS) {
     lastHousekeepingAt = Date.now()
     await housekeeping().catch((e) => console.error('worker: housekeeping failed:', e instanceof Error ? e.message : String(e)))
@@ -327,29 +343,28 @@ async function tick(): Promise<void> {
     await recordMarketSnapshots(market).catch((e) => console.error('worker: snapshot harga gagal:', e instanceof Error ? e.message : String(e)))
   }
   // Not tied to the Telegram bot: the web alert stream reads the same rows.
-  await releaseDueAlerts(db)
-  if (proBot) {
+  await isolated('alert release', async () => void (await releaseDueAlerts(db)))
+  if (proBot) await isolated('Pro alerts', async () => {
     const d = await dispatchProAlerts(db, proBot)
     if (d.alerts) console.log(`worker: alert Pro: ${d.alerts} alert, ${d.sent} terkirim, ${d.failed} gagal, ${d.skippedPublic} sudah publik`)
-  }
-  if (reports) {
+  })
+  if (reports) await isolated('daily reports', async () => {
     const r = await runDailyReports(reports)
     if (r.summary === 'queued' || r.summary === 'blocked') console.log(`worker: ringkasan Stock Token: ${r.summary}`)
     if (r.pons === 'queued' || r.pons === 'blocked') console.log(`worker: laporan Pons: ${r.pons}`)
-  }
-  if (pulse) {
+  })
+  if (pulse) await isolated('pulse', async () => {
     const step = await runPulse(pulse)
     if (step === 'queued' || step === 'blocked' || step === 'error') console.log(`worker: pulse: ${step}`)
-  }
-  const posted = await publishDue(publishDeps)
-  if (posted.length) console.log(`worker: posted=${posted.join(',')}`)
-  if (!deps) return
-  if (daily) {
+  })
+  await isolated('publish', async () => {
+    const posted = await publishDue(publishDeps)
+    if (posted.length) console.log(`worker: posted=${posted.join(',')}`)
+  })
+  if (daily) await isolated('daily prediction', async () => {
     const step = await runDailyPrediction(daily)
     if (step === 'queued' || step === 'blocked' || step === 'no_data') console.log(`worker: prediksi harian: ${step}`)
-  }
-  const revealed = await revealMatured(deps)
-  if (revealed.length) console.log(`worker: revealed=${revealed.join(',')}`)
+  })
 }
 
 let stopping = false

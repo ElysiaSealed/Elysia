@@ -72,7 +72,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                   Asset
                 </span>
                 {latest && !rev ? (
-                  <span className="v">Sealed until reveal</span>
+                  <span className="v">Not revealed yet</span>
                 ) : (
                   <span className="v">
                     <span className="tk">
@@ -88,7 +88,7 @@ export function Proof({ latest }: { latest: NxData['latest'] }) {
                   Direction
                 </span>
                 {latest && !rev ? (
-                  <span className="v">Sealed until reveal</span>
+                  <span className="v">Not revealed yet</span>
                 ) : (
                   <span className={`v ${rev?.direction === 'down' ? 'dn' : 'up'}`}>
                     {rev?.direction === 'down' ? '↓ Down' : '↑ Up'}

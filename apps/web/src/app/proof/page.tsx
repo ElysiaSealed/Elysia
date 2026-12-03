@@ -52,7 +52,7 @@ export default async function ProofPage() {
               <span className="label" style={{ marginBottom: 0 }}>
                 Prediction of the Day · {horizonLabel(proof.current.prediction.horizonDays)}
               </span>
-              <h3>Committed on-chain, contents sealed until reveal</h3>
+              <h3>Committed on-chain, not yet revealed there</h3>
               <div className="pg-hash">{proof.current.prediction.hash}</div>
               <div className="pg-kv">
                 <div>

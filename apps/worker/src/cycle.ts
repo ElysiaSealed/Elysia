@@ -129,14 +129,21 @@ export async function draftPrediction(
 
 // ---------------------------------------------------------------------- commit
 
-/** On-chain commit; the status becomes 'committed' only after the tx is confirmed and its hash stored. */
+/**
+ * On-chain commit; the status becomes 'committed' only after the tx is confirmed and its hash stored.
+ * A hash that is already on-chain is adopted, never sent twice.
+ */
 export async function commitPrediction(deps: CycleDeps, id: number): Promise<void> {
   const [pred] = await deps.db.select().from(predictions).where(eq(predictions.id, id))
   if (!pred) throw new PipelineError(`prediction ${id} does not exist`)
   if (pred.status !== 'draft') throw new PipelineError(`prediction ${id} already has status ${pred.status}`)
   const preimage = decryptJson<Preimage>(deps.encKey, pred.preimageEncrypted)
 
-  const res = await deps.ledger.commit(pred.hash as Hex, preimage.horizon)
+  const res = (await deps.ledger.findCommit(pred.hash as Hex)) ?? (await deps.ledger.commit(pred.hash as Hex, preimage.horizon))
+  await recordCommit(deps, id, res, preimage.horizon)
+}
+
+async function recordCommit(deps: CycleDeps, id: number, res: { ledgerId: number; txHash: Hex; committedAt: bigint }, horizon: number): Promise<void> {
   await deps.db
     .update(predictions)
     .set({
@@ -144,9 +151,34 @@ export async function commitPrediction(deps: CycleDeps, id: number): Promise<voi
       ledgerId: res.ledgerId,
       commitTxHash: res.txHash,
       committedAt: new Date(Number(res.committedAt) * 1000),
-      maturesAt: new Date(Number(candleTimes(res.committedAt, preimage.horizon).endAt) * 1000),
+      maturesAt: new Date(Number(candleTimes(res.committedAt, horizon).endAt) * 1000),
     })
     .where(eq(predictions.id, id))
+}
+
+/**
+ * Drafts whose commit did reach the chain (receipt timeout, restart) are recorded, including those from earlier days.
+ * Nothing is sent here. Drafts older than the longest time a daily call can still be revealed are left alone.
+ */
+export async function recoverCommits(deps: CycleDeps, now: number): Promise<number[]> {
+  const since = new Date((now - PREDICTION_HORIZON_SECONDS - REVEAL_WINDOW_SECONDS) * 1000)
+  const drafts = await deps.db
+    .select({ id: predictions.id, hash: predictions.hash, preimageEncrypted: predictions.preimageEncrypted })
+    .from(predictions)
+    .where(and(eq(predictions.status, 'draft'), gte(predictions.createdAt, since)))
+
+  const recovered: number[] = []
+  for (const draft of drafts) {
+    try {
+      const res = await deps.ledger.findCommit(draft.hash as Hex)
+      if (!res) continue
+      await recordCommit(deps, draft.id, res, decryptJson<Preimage>(deps.encKey, draft.preimageEncrypted).horizon)
+      recovered.push(draft.id)
+    } catch (e) {
+      console.error(`worker: commit recovery of prediction ${draft.id} failed (will retry): ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  return recovered
 }
 
 // ---------------------------------------------------------------------- antrian
@@ -260,9 +292,11 @@ export async function publishDue(deps: PublishDeps, now = new Date()): Promise<n
  * Reveal every matured prediction by chain time, with the opens of its start and end candles; the contract scores it.
  * After REVEAL_WINDOW the contract refuses, so an expired prediction stays committed and unrevealed in public.
  * One failure does not block the others; it is retried next loop.
+ * A reveal that is already on-chain but missing here is recorded from the chain, also shortly after the window.
  */
 export async function revealMatured(deps: CycleDeps): Promise<number[]> {
   const now = Number(await deps.ledger.chainTime())
+  await recoverCommits(deps, now)
   const rows = await deps.db
     .select()
     .from(predictions)
@@ -270,7 +304,7 @@ export async function revealMatured(deps: CycleDeps): Promise<number[]> {
       and(
         inArray(predictions.status, ['committed', 'posted']),
         lte(predictions.maturesAt, new Date((now - REVEAL_DELAY_SECONDS) * 1000)),
-        gte(predictions.maturesAt, new Date((now - REVEAL_WINDOW_SECONDS) * 1000)),
+        gte(predictions.maturesAt, new Date((now - 2 * REVEAL_WINDOW_SECONDS) * 1000)),
       ),
     )
 
@@ -279,10 +313,15 @@ export async function revealMatured(deps: CycleDeps): Promise<number[]> {
     if (pred.ledgerId === null || !pred.committedAt) continue
     try {
       const pre = decryptJson<Preimage>(deps.encKey, pred.preimageEncrypted)
-      const { startAt, endAt } = candleTimes(BigInt(Math.floor(pred.committedAt.getTime() / 1000)), pre.horizon)
-      const startPrice = await deps.candles.open(startAt)
-      const endPrice = await deps.candles.open(endAt)
-      const res = await deps.ledger.reveal({ ledgerId: pred.ledgerId, text: pre.text, direction: pre.direction, salt: pre.salt, startPrice, endPrice })
+      let res = await deps.ledger.findReveal(pred.ledgerId)
+      if (!res) {
+        if (now - pred.maturesAt!.getTime() / 1000 > REVEAL_WINDOW_SECONDS) continue // the contract refuses it now
+        const { startAt, endAt } = candleTimes(BigInt(Math.floor(pred.committedAt.getTime() / 1000)), pre.horizon)
+        const startPrice = await deps.candles.open(startAt)
+        const endPrice = await deps.candles.open(endAt)
+        const sent = await deps.ledger.reveal({ ledgerId: pred.ledgerId, text: pre.text, direction: pre.direction, salt: pre.salt, startPrice, endPrice })
+        res = { ...sent, startPrice, endPrice }
+      }
       await deps.db
         .update(predictions)
         .set({
@@ -292,8 +331,8 @@ export async function revealMatured(deps: CycleDeps): Promise<number[]> {
           revealedDirection: pre.direction,
           revealTxHash: res.txHash,
           revealedAt: new Date(),
-          startPrice: startPrice.toString(),
-          endPrice: endPrice.toString(),
+          startPrice: res.startPrice.toString(),
+          endPrice: res.endPrice.toString(),
           won: res.won,
           returnBps: Number(res.returnBps),
         })

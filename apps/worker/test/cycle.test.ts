@@ -254,6 +254,31 @@ describe.skipIf(!dbUp || !chainReady)('full prediction cycle (Anvil + Postgres)'
     expect(row?.returnBps).toBe(-1000)
   }, 60_000)
 
+  const nonce = () => pub.getTransactionCount({ address: deps.ledger.agentAddress })
+
+  it('a commit and a reveal that landed without being recorded are read back from the chain, not sent again', async () => {
+    const { id, hash } = await draftPrediction(deps, { text: TEXT, asset: ASSET, direction: DIRECTION.UP })
+    expect(await deps.ledger.findCommit(hash)).toBeNull()
+    const sent = await deps.ledger.commit(hash, PREDICTION_HORIZON_SECONDS) // the database never hears of it
+    let before = await nonce()
+    await commitPrediction(deps, id)
+    expect(await nonce()).toBe(before)
+    let [row] = await db.select().from(predictions)
+    expect(row).toMatchObject({ status: 'committed', ledgerId: sent.ledgerId, commitTxHash: sent.txHash })
+
+    expect(await deps.ledger.findReveal(sent.ledgerId)).toBeNull()
+    await mature(id, usd(100n), usd(110n))
+    expect(await revealMatured(deps)).toEqual([id])
+    ;[row] = await db.select().from(predictions)
+    const revealTx = row!.revealTxHash
+    await db.update(predictions).set({ status: 'posted', revealTxHash: null, won: null, returnBps: null }).where(eq(predictions.id, id))
+    before = await nonce()
+    expect(await revealMatured(deps)).toEqual([id])
+    expect(await nonce()).toBe(before)
+    ;[row] = await db.select().from(predictions)
+    expect(row).toMatchObject({ status: 'revealed', revealTxHash: revealTx, won: true, returnBps: 1000, startPrice: usd(100n).toString() })
+  }, 60_000)
+
   it('a missing candle sends nothing and is retried later', async () => {
     const { id } = await draftPrediction(deps, { text: TEXT, asset: ASSET, direction: DIRECTION.UP })
     await commitPrediction(deps, id)

@@ -18,12 +18,12 @@ export default async function PredictionPage({ params }: { params: Promise<{ id:
   return (
     <PageShell
       label={`Commit #${p.id}`}
-      title={r ? 'Revealed' : 'Sealed until'}
+      title={r ? 'Revealed' : 'Reveal due'}
       dim={r ? (r.voided ? 'and it was not scored.' : r.won ? 'and it won.' : 'and it lost.') : fmtUtc(p.maturesAt)}
       intro={
         r
           ? 'The prediction was hashed and committed before it was posted. Its contents were opened at maturity and scored by the contract from public candle prices.'
-          : 'This prediction is committed on-chain. Its text stays hidden until maturity so it cannot be copied before it is proven.'
+          : 'This prediction is committed on-chain. Only its hash is on-chain for now; the reveal opens the text and direction there, so anyone can check them against the commit.'
       }
     >
       <div className="card pg-card">

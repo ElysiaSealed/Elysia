@@ -269,7 +269,7 @@ export function How() {
             </h3>
             {" "}
             <p>
-              The hash of the assessment and a secret salt goes into the ledger contract on Elysium. The salt stays private until reveal, so nobody can copy the call before it is proven.
+              The hash of the assessment and a secret salt goes into the ledger contract on Elysium. The salt stays private until reveal. The hash shows the call existed before it was published.
             </p>
             {" "}
             <div className="chips">

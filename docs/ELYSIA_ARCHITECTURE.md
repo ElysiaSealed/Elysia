@@ -69,6 +69,7 @@ The market snapshot, Stock Token summary, Pons report and pulse features read Ro
 ## 6. Failure behaviour
 
 - Incomplete data: no call, or "unknown" in a report.
-- RPC or LLM error: the job retries or skips; nothing unverified is published.
+- RPC or LLM error: the job retries or skips; nothing unverified is published. One failing job does not stop the others, and reveals run first.
+- A commit or reveal that was mined but not recorded is read back from the chain, not sent again.
 - Database near its size limit: the indexer pauses ingestion.
 - A call not revealed within 7 days after its end time stays unrevealed and is counted.

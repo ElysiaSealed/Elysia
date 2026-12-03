@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Address, Hex } from 'viem'
 import { costLog, postQueue, proAlerts, predictions, riskguardLog } from '@elysia/db'
+import { recoverCommits, revealMatured } from '../src/cycle'
 import { newDailyState, runDailyPrediction, type DailyConfig, type DailyDeps } from '../src/daily'
 import type { LedgerClient } from '../src/ledger'
 import { MockLlm } from '../src/llm'
@@ -27,6 +28,8 @@ let commits = 0
 const ledger = {
   chainTime: async () => NOW_SEC,
   asset: async () => ASSET,
+  findCommit: async () => null,
+  findReveal: async () => null,
   commit: async () => {
     commits++
     return { ledgerId: commits, txHash: h(commits), committedAt: NOW_SEC }
@@ -121,5 +124,35 @@ describe.skipIf(!dbUp)('daily prediction', () => {
     expect(await db.select().from(predictions)).toHaveLength(1)
     expect((await db.select().from(predictions))[0]!.status).toBe('committed')
     expect(llm.calls).toHaveLength(1)
+  })
+
+  it('records a commit that reached the chain although the receipt was lost, without sending again', async () => {
+    const lost = { ...ledger, commit: async () => { throw new Error('receipt timeout') } } as unknown as LedgerClient
+    const d = make(new MockLlm(() => good))
+    d.cycle = { ...d.cycle, ledger: lost }
+    await expect(runDailyPrediction(d, NOW)).rejects.toThrow('receipt timeout')
+
+    const onChain = { ...ledger, findCommit: async () => ({ ledgerId: 7, txHash: h(7), committedAt: NOW_SEC }) } as unknown as LedgerClient
+    expect(await recoverCommits({ ...d.cycle, ledger: onChain }, Number(NOW_SEC))).toHaveLength(1)
+    const [row] = await db.select().from(predictions)
+    expect(row).toMatchObject({ status: 'committed', ledgerId: 7, commitTxHash: h(7) })
+    expect(commits).toBe(0)
+  })
+
+  it('records a reveal that is already on-chain without reading candles or sending again', async () => {
+    const d = make(new MockLlm(() => good))
+    await runDailyPrediction(d, NOW)
+    const [before] = await db.select().from(predictions)
+    const revealedOnChain = {
+      ...ledger,
+      chainTime: async () => BigInt(before!.maturesAt!.getTime() / 1000) + 8n * 86_400n, // already past the reveal window
+      findReveal: async () => ({ txHash: h(99), won: false, returnBps: -250n, startPrice: 100n, endPrice: 97n }),
+      reveal: async () => { throw new Error('must not send') },
+    } as unknown as LedgerClient
+    const noCandles: CandleSource = { open: async () => { throw new Error('must not read') } }
+    expect(await revealMatured({ ...d.cycle, ledger: revealedOnChain, candles: noCandles })).toEqual([before!.id])
+    const [row] = await db.select().from(predictions)
+    expect(row).toMatchObject({ status: 'revealed', revealTxHash: h(99), won: false, returnBps: -250, startPrice: '100', endPrice: '97' })
+    expect(row?.revealedText).toContain('HYPE')
   })
 })
